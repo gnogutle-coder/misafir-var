@@ -233,6 +233,7 @@ async function panodanAc() {
   try { linkAc(await navigator.clipboard.readText()); }
   catch { toast('Panoya erişilemedi. Linki kutuya yapıştırıp “Aç”a bas.'); $('#yapistir')?.focus(); }
 }
+const ekleSeridi = () => uygulamada() ? `<button class="serit" data-eylem="pano">📋 Kopyaladığın davet ya da oy linkini ekle</button>` : '';
 function yapistirKarti(baslik, aciklama) {
   return `<div class="kart">
     <h3 style="margin-bottom:6px">${baslik}</h3>
@@ -255,7 +256,7 @@ function gelenDavetlerHtml() {
 const davetLinki = () => `${temelAdres()}#davet=${davetKodu()}`;
 async function paylas(baslik, metin, url) {
   if (navigator.share) {
-    try { await navigator.share({ title: baslik, text: metin, url }); return; } catch (h) { if (h.name === 'AbortError') return; }
+    try { await navigator.share({ title: baslik, text: `${metin}\n${url}` }); return; } catch (h) { if (h.name === 'AbortError') return; }
   }
   kopyala(url);
 }
@@ -332,6 +333,7 @@ const ust = (sag = '') => `<header class="ust"><div class="logo"><i>🎈</i>Misa
 function sGiris() {
   return `<section class="giris gir">
     ${ust()}
+    ${ekleSeridi()}
     <p class="ust-yazi">Ev sahibinin en iyi arkadaşı</p>
     <h1 class="dev">Kapı çalmadan <span class="vurgulu">her şey</span> hazır.</h1>
     <p class="lead">Hazırlık listen, tam zamanında gelen hatırlatmalar ve misafirlerinin oyladığı bir parti konsepti. Hepsi tek yerde.</p>
@@ -399,6 +401,7 @@ function sAna() {
 
   return `<section class="gir">
     ${ust(e.evSahibi ? `<span class="etiket acik">👋 ${kac(e.evSahibi)}</span>` : '')}
+    ${ekleSeridi()}
     ${sayacKart}
     ${izinYok ? `<div class="kart lila uyari"><span class="emo">🔔</span><div style="flex:1"><p><b>Hatırlatmaları aç</b><br>Her adımın zamanı geldiğinde haber verelim.</p></div><button class="btn kucuk" data-eylem="izin">Aç</button></div>` : ''}
     <div class="kart">
@@ -480,6 +483,7 @@ function sKonsept() {
   const link = davetLinki();
   return `<section class="gir">
     ${ust()}
+    ${ekleSeridi()}
     <h2 style="margin-bottom:16px">Konsept 🎉</h2>
     <div class="kart renkli">
       <h3>💌 Davet linki</h3>
@@ -572,12 +576,42 @@ function sDavet(onizleme = false) {
       <button class="btn pembe tam" data-eylem="misafir-gonder" data-h="${kac(d.h || 'Ev sahibi')}">Seçimimi gönder 🚀</button>
       <p class="soluk" style="font-size:13px;margin-top:10px;text-align:center">Seçimin, ev sahibine bir mesaj linkiyle gider.</p>
     </div>
+    ${!kendi && !uygulamada() ? `<div class="kart lila">
+      <h3 style="margin-bottom:6px">📲 Misafir Var! uygulaman var mı?</h3>
+      <p style="font-size:14px;line-height:1.5;margin-bottom:12px">Bu daveti uygulamanda görmek için linki kopyala, sonra uygulamayı açıp üstteki <b>“Kopyaladığın linki ekle”</b> düğmesine bas.</p>
+      <button class="btn kucuk" data-eylem="kopru-kopyala" data-link="${kac(location.href)}">📋 Daveti kopyala</button>
+    </div>` : ''}
   </section>`;
 }
 
 /* Ev sahibinin açtığı cevap linki */
+const uygulamada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+/* iPhone linkleri her zaman Safari'de açar; Safari ana ekrandaki uygulamanın verisini göremez.
+   Bu durumda kullanıcıya linki uygulamaya taşıması için yol gösteririz. */
+function sKopru(link, c) {
+  const k = konsept(c.k);
+  return `<section class="gir">
+    ${ust()}
+    <div class="kart renkli" style="text-align:center">
+      <p class="ust-yazi" style="color:var(--murekkep)">Yeni oy geldi</p>
+      <h2 style="margin:8px 0 6px">${kac(c.g || 'Misafir')}</h2>
+      <p style="font-size:18px;font-weight:700">${k ? k.emo + ' ' + k.ad : ''}</p>
+      ${c.m ? `<p style="margin-top:8px">💬 ${kac(c.m)}</p>` : ''}
+    </div>
+    <div class="kart">
+      <h3 style="margin-bottom:10px">Oyu uygulamana kaydet</h3>
+      <p class="soluk" style="font-size:14px;line-height:1.5;margin-bottom:14px">Telefonun bu linki uygulamada değil tarayıcıda açtı. 2 adımda uygulamana taşı:</p>
+      <ol class="adimlar"><li>Aşağıdaki düğmeye bas</li><li>Ana ekrandaki <b>Misafir Var!</b> uygulamasını aç, üstteki <b>“Kopyaladığın linki ekle”</b> düğmesine bas</li></ol>
+      <button class="btn pembe tam" data-eylem="kopru-kopyala" data-link="${kac(link)}">📋 Oyu kopyala</button>
+    </div>
+  </section>`;
+}
+
 function cevapIsle() {
+  const link = location.href;
   const c = cevapCoz(coz(location.hash.slice(7)));
+  if (c && c.k && !uygulamada() && (!durum.etkinlik || durum.etkinlik.id !== c.i)) return sKopru(link, c);
   history.replaceState(null, '', temelAdres() + '#konsept');
   if (!c || !c.k) { toast('Bu cevap linki okunamadı 🤔'); return; }
   if (!durum.etkinlik) { toast('Bu cihazda bir davet yok. Cevabı daveti oluşturduğun cihazda aç.'); return; }
@@ -594,7 +628,11 @@ function cevapIsle() {
 /* ---------- Çizim ---------- */
 function ciz() {
   let s = sayfa();
-  if (s === 'cevap') { cevapIsle(); s = sayfa(); }
+  if (s === 'cevap') {
+    const kopru = cevapIsle();
+    if (kopru) { $('#app').innerHTML = kopru; $('#nav').hidden = true; window.scrollTo(0, 0); return; }
+    s = sayfa();
+  }
   vurguRengi();
   const sayfalar = { giris: sGiris, yeni: sYeni, ana: sAna, liste: sListe, konsept: sKonsept, ayar: sAyar, davet: () => sDavet(), onizle: () => sDavet(true) };
   if (s !== ciz.son) { window.scrollTo(0, 0); ciz.son = s; }
@@ -648,6 +686,9 @@ document.addEventListener('click', e => {
     case 'kopyala': kopyala(davetLinki()); break;
     case 'link-ac': linkAc($('#yapistir').value); break;
     case 'pano': panodanAc(); break;
+    case 'kopru-kopyala':
+      kopyala(b.dataset.link);
+      setTimeout(() => toast('Kopyalandı! Şimdi Misafir Var! uygulamasını aç 📲'), 1200); break;
     case 'konsept-uygula': {
       const id = b.dataset.k || null;
       konseptUygula(durum.etkinlik.secilen === id ? null : id);
