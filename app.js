@@ -54,6 +54,7 @@ const TEMEL_GOREVLER = [
 ];
 
 /* ---------- Durum ---------- */
+const SURUM = 8;
 const ANAHTAR = 'misafir-var-v1';
 let durum = yukle();
 let sekme = 'once';
@@ -579,7 +580,7 @@ function sAyar() {
       <p class="soluk" style="font-size:14px;margin-bottom:12px">Bu davetin listesi ve oyları silinir.</p>
       <button class="btn kucuk" style="background:#E0344B" data-eylem="sifirla">Her şeyi sil</button>
     </div>
-    <p class="soluk" style="text-align:center;font-size:13px">Verilerin yalnızca bu cihazda saklanır.</p>
+    <p class="soluk" style="text-align:center;font-size:13px">Yapılacaklar listen yalnızca bu telefonda durur. Davet bilgileri ve oylar misafirlerinle paylaşılmak için Firebase'te saklanır.<br>Sürüm ${SURUM}${durum.etkinlik.bulut ? ' · ☁️ Bulut bağlı' : ' · ☁️ Bulut bağlı değil'}</p>
   </section>`;
 }
 
@@ -815,7 +816,19 @@ window.addEventListener('hashchange', ciz);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { zamanlayici(); oylariGuncelle(); if (['ana', 'liste'].includes(sayfa())) ciz(); if (location.hash.startsWith('#d=')) ciz(); } });
 
 /* ---------- Başlat ---------- */
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+/* Yeni sürüm yayınlanınca uygulama kendini bir kez yeniler */
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const oncedenVardi = !!navigator.serviceWorker.controller;
+  let yenilendi = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!oncedenVardi || yenilendi) return;
+    yenilendi = true; location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(kayit => {
+    kayit.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) kayit.update().catch(() => {}); });
+  }).catch(() => {});
+}
 ciz();
 zamanlayici();
 setInterval(zamanlayici, 15000);
