@@ -86,7 +86,7 @@ h3 { font-size: 20px; font-weight: 700; }
 
 /* Form */
 .alan { display: grid; gap: 7px; margin-bottom: 16px; }
-.alan label { font-weight: 700; font-size: 14px; }
+.alan label { font-weight: 700; font-size: 14px; white-space: nowrap; }
 .alan input, .alan textarea, .alan select { width: 100%; padding: 14px 16px; border: var(--kenar); border-radius: 16px; background: var(--beyaz); font-size: 16px; outline: none; transition: box-shadow .15s; }
 .alan input:focus, .alan textarea:focus, .alan select:focus { box-shadow: 4px 4px 0 var(--vurgu); }
 .alan textarea { resize: vertical; min-height: 80px; }
@@ -195,3 +195,6 @@ h3 { font-size: 20px; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Önizleme çubuğu */
+.onizle-bar { position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--beyaz); border: var(--kenar); border-radius: 999px; padding: 6px 6px 6px 16px; margin-bottom: 16px; box-shadow: var(--golge); font-weight: 700; font-size: 14px; white-space: nowrap; }

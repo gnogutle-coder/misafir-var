@@ -191,9 +191,13 @@ function takvimeEkle() {
 
 /* ---------- Davet ve cevap linkleri ---------- */
 const temelAdres = () => location.href.split('#')[0];
+function davetVerisi() {
+  const e = durum.etkinlik;
+  return { i: e.id, t: e.baslik, h: e.evSahibi, d: e.tarih, n: e.not, k: e.konseptler };
+}
 function davetLinki() {
   const e = durum.etkinlik;
-  return `${temelAdres()}#davet=${kodla({ i: e.id, t: e.baslik, h: e.evSahibi, d: e.tarih, n: e.not, k: e.konseptler })}`;
+  return `${temelAdres()}#davet=${kodla(davetVerisi())}`;
 }
 async function paylas(baslik, metin, url) {
   if (navigator.share) {
@@ -266,7 +270,7 @@ function sayfa() {
   if (h.startsWith('davet=')) return 'davet';
   if (h.startsWith('cevap=')) return 'cevap';
   if (!durum.etkinlik) return h === 'yeni' ? 'yeni' : 'giris';
-  return ['ana', 'liste', 'konsept', 'ayar', 'yeni'].includes(h) ? h : 'ana';
+  return ['ana', 'liste', 'konsept', 'ayar', 'yeni', 'onizle'].includes(h) ? h : 'ana';
 }
 
 const ust = (sag = '') => `<header class="ust"><div class="logo"><i>🎈</i>Misafir Var!</div>${sag}</header>`;
@@ -426,7 +430,7 @@ function sKonsept() {
       <div class="btn-sira" style="margin-top:12px">
         <button class="btn beyaz kucuk" data-eylem="davet-paylas">📤 Paylaş</button>
         <button class="btn beyaz kucuk" data-eylem="davet-whatsapp">💬 WhatsApp</button>
-        <a class="btn beyaz kucuk" href="${kac(link)}" target="_blank">👀 Önizle</a>
+        <a class="btn beyaz kucuk" href="#onizle">👀 Önizle</a>
       </div>
     </div>
     <div class="kart">
@@ -479,13 +483,14 @@ function sAyar() {
 }
 
 /* Misafirin gördüğü sayfa */
-function sDavet() {
-  const d = coz(location.hash.slice(7));
+function sDavet(onizleme = false) {
+  const d = onizleme ? davetVerisi() : coz(location.hash.slice(7));
   if (!d || !Array.isArray(d.k)) return `<section class="gir">${ust()}<div class="kart bos"><b>🤔</b>Bu davet linki bozuk görünüyor. Ev sahibinden linki tekrar iste.</div></section>`;
   const onceki = JSON.parse(localStorage.getItem('misafir-cevap-' + d.i) || 'null') || {};
   const tarih = new Date(d.d).getTime();
-  return `<section class="gir" id="davet" data-i="${kac(d.i)}">
-    ${ust()}
+  const kendi = onizleme || (durum.etkinlik && durum.etkinlik.id === d.i);
+  return `<section class="gir" id="davet" data-i="${kac(d.i)}" data-onizleme="${kendi ? 1 : ''}">
+    ${kendi ? `<div class="onizle-bar"><span>👀 ${onizleme ? 'Misafir görünümü' : 'Bu senin davetin'}</span><a class="btn kucuk" href="#konsept">✕ Kapat</a></div>` : ust()}
     <div class="kart davetiye">
       <span class="konfeti" style="top:14px;left:16px;transform:rotate(-18deg)">🎊</span>
       <span class="konfeti" style="top:18px;right:18px;transform:rotate(14deg)">🥂</span>
@@ -531,12 +536,13 @@ function ciz() {
   let s = sayfa();
   if (s === 'cevap') { cevapIsle(); s = sayfa(); }
   vurguRengi();
-  const sayfalar = { giris: sGiris, yeni: sYeni, ana: sAna, liste: sListe, konsept: sKonsept, ayar: sAyar, davet: sDavet };
+  const sayfalar = { giris: sGiris, yeni: sYeni, ana: sAna, liste: sListe, konsept: sKonsept, ayar: sAyar, davet: () => sDavet(), onizle: () => sDavet(true) };
+  if (s !== ciz.son) { window.scrollTo(0, 0); ciz.son = s; }
   $('#app').innerHTML = sayfalar[s]();
-  const misafirModu = ['giris', 'yeni', 'davet'].includes(s);
+  const misafirModu = ['giris', 'yeni', 'davet', 'onizle'].includes(s);
   $('#nav').hidden = misafirModu;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('aktif', b.dataset.go === s));
-  if (s === 'davet') document.documentElement.style.setProperty('--vurgu', '#C6F432');
+  if (s === 'davet' || s === 'onizle') document.documentElement.style.setProperty('--vurgu', '#C6F432');
   clearInterval(sayacZamani);
   if (s === 'ana' && !durum.etkinlik.gelis) sayacZamani = setInterval(() => { const el = $('#sayac'); if (el) el.innerHTML = sayacHtml(); }, 1000);
 }
@@ -595,6 +601,7 @@ document.addEventListener('click', e => {
     case 'misafir-gonder': {
       const secili = document.querySelector('[data-eylem="misafir-sec"].secili');
       const ad = $('#g-ad').value.trim(), mesaj = $('#g-mesaj').value.trim();
+      if ($('#davet').dataset.onizleme) { toast('Bu bir önizleme: misafirlerin oyunu buradan gönderecek 🙂'); break; }
       if (!secili) { toast('Önce bir konsept seç 👆'); break; }
       if (!ad) { toast('Adını yazar mısın? ✍️'); $('#g-ad').focus(); break; }
       const i = $('#davet').dataset.i, k = konsept(secili.dataset.k);
