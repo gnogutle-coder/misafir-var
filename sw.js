@@ -1,5 +1,5 @@
 // Misafir Var! — çevrimdışı çalışma ve bildirim tıklaması
-const CACHE = 'misafir-var-v4';
+const CACHE = 'misafir-var-v5';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {

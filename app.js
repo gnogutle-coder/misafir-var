@@ -4,7 +4,8 @@
 
 'use strict';
 
-/* ---------- Konseptler ---------- */
+/* ---------- Konseptler ----------
+   DİKKAT: Sıralamayı değiştirme, yeni konsepti en sona ekle. Davet linkleri konseptleri sıra numarasıyla taşır. */
 const KONSEPTLER = [
   { id: 'disko', ad: "80'ler Disko", emo: '🪩', renk: '#FF4D8D', aciklama: 'Parlak kıyafetler, retro şarkılar, dans pisti',
     ipucu: 'Simli bir şey giy, en sevdiğin 80ler şarkısını getir!',
@@ -195,10 +196,63 @@ function davetVerisi() {
   const e = durum.etkinlik;
   return { i: e.id, t: e.baslik, h: e.evSahibi, d: e.tarih, n: e.not, k: e.konseptler };
 }
-function davetLinki() {
-  const e = durum.etkinlik;
-  return `${temelAdres()}#davet=${kodla(davetVerisi())}`;
+/* Linkler kısa olsun diye veri sıkıştırılmış dizi olarak taşınır */
+const sira = id => KONSEPTLER.findIndex(k => k.id === id).toString(36);
+const siradanId = c => KONSEPTLER[parseInt(c, 36)]?.id;
+function davetKodu() {
+  const d = davetVerisi();
+  const dizi = [d.i, d.t, d.h || '', Math.round(new Date(d.d).getTime() / DK).toString(36), d.k.map(sira).join('')];
+  if (d.n) dizi.push(d.n);
+  return kodla(dizi);
 }
+function davetCoz(v) {
+  if (Array.isArray(v)) {
+    const [i, t, h, z, k, n] = v;
+    return { i, t, h, d: parseInt(z, 36) * DK, n: n || '', k: [...(k || '')].map(siradanId).filter(Boolean) };
+  }
+  return v; // eski uzun biçim
+}
+function cevapCoz(v) {
+  if (Array.isArray(v)) { const [i, g, k, m] = v; return { i, g, k: siradanId(k), m: m || '' }; }
+  return v;
+}
+/* Misafir olarak açılan davetler bu cihazda saklanır, uygulamada listelenir */
+const DAVETLER = 'misafir-davetler';
+const gelenDavetler = () => { try { return JSON.parse(localStorage.getItem(DAVETLER)) || []; } catch { return []; } };
+function davetSakla(d, kod) {
+  const liste = gelenDavetler().filter(x => x.i !== d.i);
+  liste.unshift({ i: d.i, t: d.t, h: d.h, d: new Date(d.d).getTime(), kod });
+  localStorage.setItem(DAVETLER, JSON.stringify(liste.slice(0, 20)));
+}
+function linkAc(metin) {
+  const m = String(metin || '').match(/#(davet|cevap)=([A-Za-z0-9_-]+)/);
+  if (!m) { toast('Bunda bir davet ya da cevap linki bulamadım 🤔'); return; }
+  location.hash = `${m[1]}=${m[2]}`;
+}
+async function panodanAc() {
+  try { linkAc(await navigator.clipboard.readText()); }
+  catch { toast('Panoya erişilemedi. Linki kutuya yapıştırıp “Aç”a bas.'); $('#yapistir')?.focus(); }
+}
+function yapistirKarti(baslik, aciklama) {
+  return `<div class="kart">
+    <h3 style="margin-bottom:6px">${baslik}</h3>
+    <p class="soluk" style="font-size:14px;line-height:1.45;margin-bottom:12px">${aciklama}</p>
+    <div class="link-kutu"><input id="yapistir" placeholder="Linki buraya yapıştır" autocomplete="off" aria-label="Link"><button class="btn kucuk" data-eylem="link-ac">Aç</button></div>
+    <button class="btn limon kucuk" style="margin-top:10px" data-eylem="pano">📋 Kopyaladığım linki aç</button>
+  </div>`;
+}
+function gelenDavetlerHtml() {
+  const sinir = Date.now() - 2 * 864e5;
+  const liste = gelenDavetler().filter(x => x.d > sinir && x.i !== durum.etkinlik?.id).sort((a, b) => a.d - b.d);
+  if (!liste.length) return '';
+  return `<h3 style="margin:24px 4px 12px">💌 Davet edildiğin etkinlikler</h3>` + liste.map(x => {
+    const oy = JSON.parse(localStorage.getItem('misafir-cevap-' + x.i) || 'null'), k = oy && konsept(oy.k);
+    return `<a class="kart gelen" href="#davet=${kac(x.kod)}">
+      <div style="flex:1;min-width:0"><b>${kac(x.t)}</b><p class="soluk" style="font-size:13.5px;margin-top:3px">${x.h ? kac(x.h) + ' · ' : ''}${kisaTarih(x.d)}</p></div>
+      <span class="etiket ${k ? '' : 'acik'}">${k ? k.emo + ' Oy verdin' : 'Oy ver →'}</span></a>`;
+  }).join('');
+}
+const davetLinki = () => `${temelAdres()}#davet=${davetKodu()}`;
 async function paylas(baslik, metin, url) {
   if (navigator.share) {
     try { await navigator.share({ title: baslik, text: metin, url }); return; } catch (h) { if (h.name === 'AbortError') return; }
@@ -287,6 +341,9 @@ function sGiris() {
       <div><b>🗳️</b>Misafirler gelmeden konsepti seçsin</div>
     </div>
     <a class="btn pembe tam" href="#yeni">Yeni davet oluştur ✨</a>
+    ${gelenDavetlerHtml()}
+    <div style="height:18px"></div>
+    ${yapistirKarti('📩 Sana bir davet mi geldi?', 'WhatsApp’ta gelen davet linkini kopyala, sonra aşağıdaki düğmeye bas. Davet bir kez açılınca burada listede kalır.')}
   </section>`;
 }
 
@@ -362,6 +419,7 @@ function sAna() {
              <p style="opacity:.85;margin-bottom:14px">Davet linkini gönder, misafirlerin gelmeden konsepti seçsin.</p>
              <div class="btn-sira"><button class="btn limon kucuk" data-eylem="davet-paylas">💌 Daveti paylaş</button><a class="btn beyaz kucuk" href="#konsept">Oyları gör</a></div>`}
     </div>
+    ${gelenDavetlerHtml()}
   </section>`;
 }
 
@@ -440,6 +498,7 @@ function sKonsept() {
       ${durum.oylar.length ? `<div class="ayrac"></div><div class="kisiler">${durum.oylar.map(o => `<span class="kisi" title="${kac(o.mesaj || '')}"><i>${konsept(o.konsept)?.emo || '❓'}</i>${kac(o.ad)}</span>`).join('')}</div>
         ${durum.oylar.filter(o => o.mesaj).map(o => `<p class="soluk" style="font-size:14px;margin-top:10px">💬 <b>${kac(o.ad)}:</b> ${kac(o.mesaj)}</p>`).join('')}` : '<p class="soluk">Henüz kimse oy vermedi. Linki paylaş, oylar burada belirsin.</p>'}
     </div>
+    ${yapistirKarti('📥 Misafirden cevap mı geldi?', 'Misafirin gönderdiği cevap linkine dokununca oy kaydolur. iPhone’da link tarayıcıda açılırsa oy uygulamaya geçmez: linki kopyala ve buraya yapıştır.')}
     <h3 style="margin:24px 4px 6px">Konsepti belirle</h3>
     <p class="soluk" style="margin:0 4px 14px">Oylamayı bekleyebilir ya da istediğin an kendin seçebilirsin. Seçtiğin konsepte özel görevler listene eklenir.</p>
     <div class="konseptler">
@@ -484,13 +543,14 @@ function sAyar() {
 
 /* Misafirin gördüğü sayfa */
 function sDavet(onizleme = false) {
-  const d = onizleme ? davetVerisi() : coz(location.hash.slice(7));
+  const d = onizleme ? davetVerisi() : davetCoz(coz(location.hash.slice(7)));
   if (!d || !Array.isArray(d.k)) return `<section class="gir">${ust()}<div class="kart bos"><b>🤔</b>Bu davet linki bozuk görünüyor. Ev sahibinden linki tekrar iste.</div></section>`;
   const onceki = JSON.parse(localStorage.getItem('misafir-cevap-' + d.i) || 'null') || {};
   const tarih = new Date(d.d).getTime();
   const kendi = onizleme || (durum.etkinlik && durum.etkinlik.id === d.i);
+  if (!kendi) davetSakla(d, location.hash.slice(7));
   return `<section class="gir" id="davet" data-i="${kac(d.i)}" data-onizleme="${kendi ? 1 : ''}">
-    ${kendi ? `<div class="onizle-bar"><span>👀 ${onizleme ? 'Misafir görünümü' : 'Bu senin davetin'}</span><a class="btn kucuk" href="#konsept">✕ Kapat</a></div>` : ust()}
+    ${kendi ? `<div class="onizle-bar"><span>👀 ${onizleme ? 'Misafir görünümü' : 'Bu senin davetin'}</span><a class="btn kucuk" href="#konsept">✕ Kapat</a></div>` : ust('<a class="btn beyaz kucuk" href="#ana">🏠 Uygulama</a>')}
     <div class="kart davetiye">
       <span class="konfeti" style="top:14px;left:16px;transform:rotate(-18deg)">🎊</span>
       <span class="konfeti" style="top:18px;right:18px;transform:rotate(14deg)">🥂</span>
@@ -517,7 +577,7 @@ function sDavet(onizleme = false) {
 
 /* Ev sahibinin açtığı cevap linki */
 function cevapIsle() {
-  const c = coz(location.hash.slice(7));
+  const c = cevapCoz(coz(location.hash.slice(7)));
   history.replaceState(null, '', temelAdres() + '#konsept');
   if (!c || !c.k) { toast('Bu cevap linki okunamadı 🤔'); return; }
   if (!durum.etkinlik) { toast('Bu cihazda bir davet yok. Cevabı daveti oluşturduğun cihazda aç.'); return; }
@@ -583,9 +643,11 @@ document.addEventListener('click', e => {
     }
     case 'davet-whatsapp': {
       const ev = durum.etkinlik;
-      whatsapp(`🎉 “${ev.baslik}” davetine bekliyorum! ${tarihYaz(planliGelis())}. Gelmeden konsepti seç: ${davetLinki()}`); break;
+      whatsapp(`🎉 “${ev.baslik}” davetine bekliyorum!\n📅 ${tarihYaz(planliGelis())}\n\nGelmeden konsepti seç 👇\n${davetLinki()}`); break;
     }
     case 'kopyala': kopyala(davetLinki()); break;
+    case 'link-ac': linkAc($('#yapistir').value); break;
+    case 'pano': panodanAc(); break;
     case 'konsept-uygula': {
       const id = b.dataset.k || null;
       konseptUygula(durum.etkinlik.secilen === id ? null : id);
@@ -606,8 +668,9 @@ document.addEventListener('click', e => {
       if (!ad) { toast('Adını yazar mısın? ✍️'); $('#g-ad').focus(); break; }
       const i = $('#davet').dataset.i, k = konsept(secili.dataset.k);
       const cevap = { i, g: ad, k: k.id, m: mesaj };
+      const kod = kodla(mesaj ? [i, ad, sira(k.id), mesaj] : [i, ad, sira(k.id)]);
       localStorage.setItem('misafir-cevap-' + i, JSON.stringify(cevap));
-      const url = `${temelAdres()}#cevap=${kodla(cevap)}`;
+      const url = `${temelAdres()}#cevap=${kod}`;
       const metin = `Merhaba ${b.dataset.h}! Ben ${ad}, oyum ${k.emo} ${k.ad} 🎉${mesaj ? ` — ${mesaj}` : ''}\nOyumu kaydetmek için dokun:`;
       if (navigator.share) paylas('Konsept seçimim', metin, url);
       else whatsapp(`${metin} ${url}`);
