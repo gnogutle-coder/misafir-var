@@ -54,7 +54,7 @@ const TEMEL_GOREVLER = [
 ];
 
 /* ---------- Durum ---------- */
-const SURUM = 8;
+const SURUM = 9;
 const ANAHTAR = 'misafir-var-v1';
 let durum = yukle();
 let sekme = 'once';
@@ -238,7 +238,39 @@ async function panodanAc() {
   try { linkAc(await navigator.clipboard.readText()); }
   catch { toast('Panoya erişilemedi. Linki kutuya yapıştırıp “Aç”a bas.'); $('#yapistir')?.focus(); }
 }
-const ekleSeridi = () => uygulamada() ? `<button class="serit" data-eylem="pano">📋 Kopyaladığın davet ya da oy linkini ekle</button>` : '';
+const ekleSeridi = () => !uygulamada() ? '' : (!durum.etkinlik && !gelenDavetler().length)
+  ? `<div class="kart renkli hosgeldin"><h3>💌 Davet linkiyle mi geldin?</h3><p>Davet sayfasında kopyaladığın daveti buraya ekle, burada hep elinin altında olsun.</p><button class="btn tam" data-eylem="pano">📋 Davetimi ekle</button></div>`
+  : `<button class="serit" data-eylem="pano">📋 Kopyaladığın davet ya da oy linkini ekle</button>`;
+
+/* ---------- Uygulamayı yükleme ---------- */
+let yuklemeIstegi = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); yuklemeIstegi = e; if (location.hash.startsWith('#d=') || location.hash.startsWith('#davet=')) ciz(); });
+window.addEventListener('appinstalled', () => { yuklemeIstegi = null; toast('Misafir Var! yüklendi 🎉 Davetin uygulamada seni bekliyor'); });
+const iphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const safariDegil = () => /CriOS|FxiOS|EdgiOS|Instagram|FBAN|FBAV|Line\//.test(navigator.userAgent);
+
+function yuklemeKarti() {
+  const link = kac(location.href);
+  let govde;
+  if (iphone()) {
+    govde = `<p class="kart-yazi">Davetin ve hatırlatmaların ana ekranında dursun. 3 adım:</p>
+      <ol class="adimlar">
+        <li>Aşağıdaki düğmeye bas, davetin kopyalansın</li>
+        <li>Alttaki <b>Paylaş</b> simgesine <span class="simge">⬆️</span> bas, <b>“Ana Ekrana Ekle”</b>yi seç</li>
+        <li>Ana ekrandaki <b>Misafir Var!</b>'ı aç, <b>“Davetimi ekle”</b>ye bas</li>
+      </ol>
+      ${safariDegil() ? '<p class="kart-yazi">⚠️ Bu adımlar için sayfayı <b>Safari</b>\'de açman gerekiyor.</p>' : ''}
+      <button class="btn pembe tam" data-eylem="yukle-iphone" data-link="${link}">📋 Davetimi kopyala ve başla</button>`;
+  } else if (yuklemeIstegi) {
+    govde = `<p class="kart-yazi">Davetin ve hatırlatmaların ana ekranında dursun. Davet uygulamada kendiliğinden görünür.</p>
+      <button class="btn pembe tam" data-eylem="yukle-android">📲 Uygulamayı yükle</button>`;
+  } else {
+    govde = `<p class="kart-yazi">Tarayıcının menüsünden <b>⋮ → “Uygulamayı yükle”</b> (ya da “Ana ekrana ekle”) seç. Uygulama zaten yüklüyse daveti kopyalayıp uygulamada <b>“Kopyaladığın linki ekle”</b>ye bas.</p>
+      <button class="btn kucuk" data-eylem="kopru-kopyala" data-link="${link}">📋 Daveti kopyala</button>`;
+  }
+  return `<div class="kart lila yukle"><h3>📲 Misafir Var!'ı telefonuna ekle</h3>${govde}
+    <p class="kart-yazi" style="margin:12px 0 0;font-size:13px">Oy vermek için yüklemen gerekmez. Ücretsiz, kayıt istemez.</p></div>`;
+}
 function yapistirKarti(baslik, aciklama) {
   return `<div class="kart">
     <h3 style="margin-bottom:6px">${baslik}</h3>
@@ -638,11 +670,7 @@ function sDavet(onizleme = false) {
       <button class="btn pembe tam" data-eylem="misafir-gonder" data-h="${kac(d.h || 'Ev sahibi')}">Seçimimi gönder 🚀</button>
       <p class="soluk" style="font-size:13px;margin-top:10px;text-align:center">${onceki.gonderildi ? '✅ Oyun iletildi. İstersen değiştirip tekrar gönderebilirsin.' : 'Seçimin ev sahibinin uygulamasına anında düşer.'}</p>
     </div>
-    ${!kendi && !uygulamada() ? `<div class="kart lila">
-      <h3 style="margin-bottom:6px">📲 Misafir Var! uygulaman var mı?</h3>
-      <p style="font-size:14px;line-height:1.5;margin-bottom:12px">Bu daveti uygulamanda görmek için linki kopyala, sonra uygulamayı açıp üstteki <b>“Kopyaladığın linki ekle”</b> düğmesine bas.</p>
-      <button class="btn kucuk" data-eylem="kopru-kopyala" data-link="${kac(location.href)}">📋 Daveti kopyala</button>
-    </div>` : ''}
+    ${!kendi && !uygulamada() ? yuklemeKarti() : ''}
   </section>`;
 }
 
@@ -748,6 +776,13 @@ document.addEventListener('click', e => {
     case 'kopyala': kopyala(davetLinki()); break;
     case 'link-ac': linkAc($('#yapistir').value); break;
     case 'pano': panodanAc(); break;
+    case 'yukle-android':
+      if (yuklemeIstegi) { yuklemeIstegi.prompt(); yuklemeIstegi.userChoice.finally(() => { yuklemeIstegi = null; ciz(); }); }
+      break;
+    case 'yukle-iphone':
+      kopyala(b.dataset.link);
+      setTimeout(() => toast('Davetin kopyalandı ✅ Şimdi alttaki Paylaş ⬆️ → “Ana Ekrana Ekle”'), 1200);
+      break;
     case 'kopru-kopyala':
       kopyala(b.dataset.link);
       setTimeout(() => toast('Kopyalandı! Şimdi Misafir Var! uygulamasını aç 📲'), 1200); break;
