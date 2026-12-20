@@ -1,0 +1,633 @@
+/* Misafir Var! — tüm uygulama mantığı.
+   Veriler yalnızca bu cihazda (localStorage) tutulur; sunucu yoktur.
+   Misafir daveti ve misafirin cevabı, linkin içine gömülü olarak taşınır. */
+
+'use strict';
+
+/* ---------- Konseptler ---------- */
+const KONSEPTLER = [
+  { id: 'disko', ad: "80'ler Disko", emo: '🪩', renk: '#FF4D8D', aciklama: 'Parlak kıyafetler, retro şarkılar, dans pisti',
+    ipucu: 'Simli bir şey giy, en sevdiğin 80ler şarkısını getir!',
+    gorevler: [['Retro çalma listesi hazırla', -2880, 'once'], ['Disko topu / renkli ışıkları kur', -180, 'once'], ['Dans pistini aç, ilk şarkıyı başlat', 60, 'gelince']] },
+  { id: 'pijama', ad: 'Pijama Partisi', emo: '🛌', renk: '#B89CFF', aciklama: 'Pijamalar, battaniyeler, bol sohbet',
+    ipucu: 'En rahat pijamanı ve terliklerini unutma.',
+    gorevler: [['Battaniye ve minderleri topla', -1440, 'once'], ['Sıcak çikolata malzemelerini hazırla', -180, 'once'], ['Sıcak çikolata servisi', 90, 'gelince']] },
+  { id: 'akdeniz', ad: 'Akdeniz Akşamı', emo: '🫒', renk: '#6EF0B4', aciklama: 'Mezeler, zeytinyağlılar, mavi-beyaz masa',
+    ipucu: 'Beyaz ya da mavi giy, iştahını getir.',
+    gorevler: [['Meze listesini çıkar', -4320, 'once'], ['Zeytinyağlıları hazırla (bir gün önceden daha lezzetli)', -1440, 'once'], ['Mezeleri servis et', 15, 'gelince']] },
+  { id: 'film', ad: 'Film Gecesi', emo: '🍿', renk: '#FF8FC4', aciklama: 'Patlamış mısır, loş ışık, iyi bir film',
+    ipucu: 'Önermek istediğin bir film varsa aklında tut!',
+    gorevler: [['3 film adayı seç, oylamaya sun', -1440, 'once'], ['Projeksiyon / TV ve sesi test et', -120, 'once'], ['Patlamış mısırı patlat, filmi başlat', 45, 'gelince']] },
+  { id: 'oyun', ad: 'Kutu Oyunu Gecesi', emo: '🎲', renk: '#9B7BFF', aciklama: 'Kutu oyunları, rekabet, kahkaha',
+    ipucu: 'Evinde sevdiğin bir kutu oyunu varsa getir.',
+    gorevler: [['Oyunların parçalarını kontrol et', -1440, 'once'], ['Oyun masasını boşalt', -90, 'once'], ['İlk oyunu kur', 40, 'gelince']] },
+  { id: 'kahvalti', ad: 'Serpme Kahvaltı', emo: '🍳', renk: '#FFC2DE', aciklama: 'Peynirler, reçeller, sıcacık simit',
+    ipucu: 'Aç gel, çay demlenmiş olacak.',
+    gorevler: [['Fırından sıcak ekmek / simit siparişi ver', -720, 'once'], ['Çayı demle', -20, 'once'], ['Sıcak yumurtalı yemeği ocağa koy', 10, 'gelince']] },
+  { id: 'pizza', ad: 'Kendin Yap Pizza', emo: '🍕', renk: '#FF6F9C', aciklama: 'Hamur hazır, malzemeler senden',
+    ipucu: 'Pizzana koymak istediğin özel bir malzeme getirebilirsin.',
+    gorevler: [['Pizza hamurunu yoğur ve mayala', -300, 'once'], ['Malzemeleri doğrayıp kaselere koy', -90, 'once'], ['Pizza atölyesini başlat, fırını yak', 30, 'gelince']] },
+  { id: 'bahce', ad: 'Bahçe & Mangal', emo: '🔥', renk: '#C6F432', aciklama: 'Açık hava, mangal, akşam serinliği',
+    ipucu: 'Akşam serin olabilir, yanına hırka al.',
+    gorevler: [['Eti marine et', -1440, 'once'], ['Kömürü ve mangalı hazırla', -60, 'once'], ['Mangalı yak', 20, 'gelince']] },
+];
+
+/* Herkes için temel hazırlık listesi (dk: gelişe göre dakika) */
+const TEMEL_GOREVLER = [
+  ['Menüyü belirle', -4320, 'once'],
+  ['Alışveriş listesini çıkar', -4320, 'once'],
+  ['Alışverişi yap', -1440, 'once'],
+  ['Evi topla, misafir banyosuna temiz havlu koy', -1440, 'once'],
+  ['Yemekleri hazırlamaya başla', -240, 'once'],
+  ['İçecekleri buzdolabına koy', -180, 'once'],
+  ['Masayı kur', -120, 'once'],
+  ['Müzik listesini aç', -60, 'once'],
+  ['Kendin hazırlan 💅', -60, 'once'],
+  ['Mumları yak, ışıkları ayarla, evi havalandır', -15, 'once'],
+  ['Kapıda karşıla, montları al', 0, 'gelince'],
+  ['Hoş geldin içeceği ikram et', 5, 'gelince'],
+  ['Atıştırmalıkları getir', 30, 'gelince'],
+  ['Ana yemeği servis et', 75, 'gelince'],
+  ['Tatlı ve çay / kahve', 150, 'gelince'],
+  ['Hep beraber bir fotoğraf çek 📸', 180, 'gelince'],
+];
+
+/* ---------- Durum ---------- */
+const ANAHTAR = 'misafir-var-v1';
+let durum = yukle();
+let sekme = 'once';
+let sayacZamani = null;
+
+function yukle() {
+  try { return JSON.parse(localStorage.getItem(ANAHTAR)) || { etkinlik: null, gorevler: [], oylar: [] }; }
+  catch { return { etkinlik: null, gorevler: [], oylar: [] }; }
+}
+function kaydet() { localStorage.setItem(ANAHTAR, JSON.stringify(durum)); }
+
+/* ---------- Yardımcılar ---------- */
+const $ = s => document.querySelector(s);
+const kimlik = () => Math.random().toString(36).slice(2, 10);
+const kac = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const konsept = id => KONSEPTLER.find(k => k.id === id);
+const DK = 60000;
+
+function kodla(nesne) {
+  const baytlar = new TextEncoder().encode(JSON.stringify(nesne));
+  let ikili = ''; baytlar.forEach(b => { ikili += String.fromCharCode(b); });
+  return btoa(ikili).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function coz(metin) {
+  try {
+    let b = metin.replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    const ikili = atob(b);
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(ikili, c => c.charCodeAt(0))));
+  } catch { return null; }
+}
+
+const planliGelis = () => new Date(durum.etkinlik.tarih).getTime();
+const gelisZamani = () => durum.etkinlik.gelis || planliGelis();
+function zamani(g) { return (g.asama === 'gelince' ? gelisZamani() : planliGelis()) + g.dk * DK; }
+
+function tarihYaz(ms, gunlu = true) {
+  const d = new Date(ms);
+  const saat = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  if (!gunlu) return saat;
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }) + ' · ' + saat;
+}
+function kisaTarih(ms) {
+  const d = new Date(ms), bugun = new Date();
+  const fark = Math.round((new Date(d.toDateString()) - new Date(bugun.toDateString())) / 864e5);
+  const gun = fark === 0 ? 'Bugün' : fark === 1 ? 'Yarın' : fark === -1 ? 'Dün' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', weekday: 'short' });
+  return gun + ' ' + tarihYaz(ms, false);
+}
+function sureYaz(dk) {
+  dk = Math.abs(dk);
+  if (dk >= 1440 && dk % 1440 === 0) return `${dk / 1440} gün`;
+  if (dk >= 1440) return `${Math.floor(dk / 1440)} gün ${Math.round((dk % 1440) / 60)} saat`;
+  if (dk >= 60) return dk % 60 ? `${Math.floor(dk / 60)} sa ${dk % 60} dk` : `${dk / 60} saat`;
+  return `${dk} dk`;
+}
+function goreli(g) {
+  if (g.asama === 'once') return g.dk === 0 ? 'Geliş saatinde' : `${sureYaz(g.dk)} önce`;
+  return g.dk === 0 ? 'Geldikleri an' : `Gelişten ${sureYaz(g.dk)} sonra`;
+}
+function kalanYaz(ms) {
+  const fark = ms - Date.now(), dk = Math.round(Math.abs(fark) / DK);
+  if (dk < 1) return 'şimdi';
+  return fark > 0 ? `${sureYaz(dk)} sonra` : `${sureYaz(dk)} geçti`;
+}
+
+function toast(metin) {
+  const t = $('#toast');
+  t.textContent = metin; t.classList.add('goster');
+  clearTimeout(toast.z); toast.z = setTimeout(() => t.classList.remove('goster'), 3200);
+}
+
+function vurguRengi() {
+  const k = durum.etkinlik && konsept(durum.etkinlik.secilen);
+  document.documentElement.style.setProperty('--vurgu', k ? k.renk : '#FF4D8D');
+}
+
+/* ---------- Bildirimler ---------- */
+async function bildir(baslik, govde) {
+  toast(`🔔 ${govde}`);
+  if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const ayar = { body: govde, icon: 'icon.svg', badge: 'icon.svg', tag: 'misafir-' + Date.now(), vibrate: [120, 60, 120] };
+  try {
+    const kayit = await navigator.serviceWorker?.getRegistration();
+    if (kayit) return kayit.showNotification(baslik, ayar);
+  } catch { /* yedek yola geç */ }
+  try { new Notification(baslik, ayar); } catch { /* bazı tarayıcılar desteklemez */ }
+}
+
+async function bildirimIzni() {
+  if (!('Notification' in window)) { toast('Bu tarayıcı bildirimleri desteklemiyor. Takvime ekle seçeneğini kullan.'); return; }
+  const sonuc = await Notification.requestPermission();
+  if (sonuc === 'granted') { toast('Harika! Hatırlatmalar açık 🔔'); bildir('Misafir Var!', 'Hatırlatmalar böyle görünecek 🎉'); }
+  else toast('Bildirim izni verilmedi. Ayarlardan tekrar açabilirsin.');
+  ciz();
+}
+
+function zamanlayici() {
+  if (!durum.etkinlik) return;
+  const simdi = Date.now();
+  let degisti = false;
+  for (const g of durum.gorevler) {
+    if (g.bitti || g.bildirildi) continue;
+    const z = zamani(g);
+    if (z <= simdi) {
+      g.bildirildi = true; degisti = true;
+      if (simdi - z < 6 * 60 * DK) bildir(g.asama === 'once' ? '⏰ Hazırlık zamanı' : '🎉 Misafirler burada', g.ad);
+    }
+  }
+  if (degisti) { kaydet(); if (['ana', 'liste'].includes(sayfa())) ciz(); }
+}
+
+/* Geçmişte kalmış görevler için toplu bildirim gelmesin */
+function gecmisleriSustur() {
+  const simdi = Date.now();
+  durum.gorevler.forEach(g => { g.bildirildi = zamani(g) <= simdi; });
+}
+
+/* ---------- Takvim (.ics) dışa aktarma ---------- */
+function takvimeEkle() {
+  const e = durum.etkinlik;
+  const utc = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const satir = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Misafir Var//TR', 'CALSCALE:GREGORIAN'];
+  durum.gorevler.filter(g => !g.bitti && zamani(g) > Date.now()).forEach(g => {
+    const z = zamani(g);
+    satir.push('BEGIN:VEVENT', `UID:${g.id}@misafir-var`, `DTSTAMP:${utc(Date.now())}`, `DTSTART:${utc(z)}`, `DTEND:${utc(z + 10 * DK)}`,
+      `SUMMARY:${g.ad.replace(/[,;]/g, ' ')}`, `DESCRIPTION:${e.baslik.replace(/[,;]/g, ' ')} - Misafir Var!`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${g.ad.replace(/[,;]/g, ' ')}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+  });
+  satir.push('END:VCALENDAR');
+  const url = URL.createObjectURL(new Blob([satir.join('\r\n')], { type: 'text/calendar' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'misafir-hatirlatmalari.ics'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('Takvim dosyası indirildi — açınca hatırlatmalar takvimine eklenir 📅');
+}
+
+/* ---------- Davet ve cevap linkleri ---------- */
+const temelAdres = () => location.href.split('#')[0];
+function davetLinki() {
+  const e = durum.etkinlik;
+  return `${temelAdres()}#davet=${kodla({ i: e.id, t: e.baslik, h: e.evSahibi, d: e.tarih, n: e.not, k: e.konseptler })}`;
+}
+async function paylas(baslik, metin, url) {
+  if (navigator.share) {
+    try { await navigator.share({ title: baslik, text: metin, url }); return; } catch (h) { if (h.name === 'AbortError') return; }
+  }
+  kopyala(url);
+}
+function kopyala(metin) {
+  (navigator.clipboard?.writeText(metin) || Promise.reject()).then(() => toast('Link kopyalandı 📋'), () => {
+    const i = document.createElement('textarea'); i.value = metin; document.body.append(i); i.select();
+    document.execCommand('copy'); i.remove(); toast('Link kopyalandı 📋');
+  });
+}
+const whatsapp = metin => window.open('https://wa.me/?text=' + encodeURIComponent(metin), '_blank');
+
+/* ---------- Etkinlik oluşturma ---------- */
+function gorevYap(ad, dk, asama, konseptId) {
+  return { id: kimlik(), ad, dk, asama, bitti: false, bildirildi: false, konsept: konseptId || null };
+}
+
+function etkinlikKaydet(form) {
+  const v = Object.fromEntries(new FormData(form));
+  const secilen = [...document.querySelectorAll('.konsept.secili')].map(b => b.dataset.k);
+  if (!v.baslik.trim()) return toast('Davete bir isim ver ✍️');
+  if (!v.tarih || !v.saat) return toast('Tarih ve saati seç 📅');
+  if (secilen.length < 2) return toast('Misafirlerin seçebilmesi için en az 2 konsept işaretle');
+  const yeni = !durum.etkinlik;
+  const e = durum.etkinlik || { id: kimlik(), secilen: null, gelis: null };
+  Object.assign(e, { baslik: v.baslik.trim(), evSahibi: v.evSahibi.trim(), tarih: `${v.tarih}T${v.saat}`, kisi: +v.kisi || null, not: v.not.trim(), konseptler: secilen });
+  durum.etkinlik = e;
+  if (yeni) { durum.gorevler = TEMEL_GOREVLER.map(([a, d, s]) => gorevYap(a, d, s)); durum.oylar = []; }
+  if (e.secilen && !secilen.includes(e.secilen)) konseptUygula(null);
+  gecmisleriSustur();
+  kaydet();
+  toast(yeni ? 'Davetin hazır! Şimdi misafirlerine gönder 💌' : 'Değişiklikler kaydedildi ✨');
+  location.hash = yeni ? 'konsept' : 'ana';
+}
+
+function konseptUygula(id) {
+  const e = durum.etkinlik;
+  durum.gorevler = durum.gorevler.filter(g => !g.konsept || g.bitti);
+  e.secilen = id;
+  const k = konsept(id);
+  if (k) {
+    k.gorevler.forEach(([a, d, s]) => {
+      const g = gorevYap(a, d, s, k.id);
+      g.bildirildi = zamani(g) <= Date.now();
+      durum.gorevler.push(g);
+    });
+  }
+  kaydet(); vurguRengi();
+}
+
+/* ---------- Oy sayımı ---------- */
+function oySayilari() {
+  const sayi = {};
+  durum.etkinlik.konseptler.forEach(id => { sayi[id] = 0; });
+  durum.oylar.forEach(o => { if (o.konsept in sayi) sayi[o.konsept]++; });
+  return sayi;
+}
+function onde() {
+  const s = oySayilari(); let en = null;
+  for (const id in s) if (s[id] > 0 && (!en || s[id] > s[en])) en = id;
+  return en;
+}
+
+/* ---------- Sayfalar ---------- */
+function sayfa() {
+  const h = location.hash.slice(1);
+  if (h.startsWith('davet=')) return 'davet';
+  if (h.startsWith('cevap=')) return 'cevap';
+  if (!durum.etkinlik) return h === 'yeni' ? 'yeni' : 'giris';
+  return ['ana', 'liste', 'konsept', 'ayar', 'yeni'].includes(h) ? h : 'ana';
+}
+
+const ust = (sag = '') => `<header class="ust"><div class="logo"><i>🎈</i>Misafir Var!</div>${sag}</header>`;
+
+function sGiris() {
+  return `<section class="giris gir">
+    ${ust()}
+    <p class="ust-yazi">Ev sahibinin en iyi arkadaşı</p>
+    <h1 class="dev">Kapı çalmadan <span class="vurgulu">her şey</span> hazır.</h1>
+    <p class="lead">Hazırlık listen, tam zamanında gelen hatırlatmalar ve misafirlerinin oyladığı bir parti konsepti. Hepsi tek yerde.</p>
+    <div class="ozellik">
+      <div><b>📝</b>Önceden ve misafir gelince yapılacaklar</div>
+      <div><b>🔔</b>Her adım için zamanında hatırlatma</div>
+      <div><b>🗳️</b>Misafirler gelmeden konsepti seçsin</div>
+    </div>
+    <a class="btn pembe tam" href="#yeni">Yeni davet oluştur ✨</a>
+  </section>`;
+}
+
+function sYeni() {
+  const e = durum.etkinlik || {};
+  const [tarih, saat] = (e.tarih || '').split('T');
+  const secili = e.konseptler || ['disko', 'film', 'akdeniz'];
+  const yarin = new Date(Date.now() + 864e5); const vars = yarin.toISOString().slice(0, 10);
+  return `<section class="gir">
+    ${ust(durum.etkinlik ? '<a class="btn beyaz kucuk" href="#ayar">Vazgeç</a>' : '<a class="btn beyaz kucuk" href="#">Geri</a>')}
+    <p class="ust-yazi">${durum.etkinlik ? 'Daveti düzenle' : 'Adım 1 / 2'}</p>
+    <h2 style="margin:6px 0 18px">Ne kutluyoruz? 🥳</h2>
+    <form id="form-etkinlik" class="kart">
+      <div class="alan"><label for="baslik">Davetin adı</label><input id="baslik" name="baslik" maxlength="60" placeholder="Cumartesi akşam yemeği" value="${kac(e.baslik)}"></div>
+      <div class="alan"><label for="evSahibi">Senin adın</label><input id="evSahibi" name="evSahibi" maxlength="30" placeholder="Misafirler kimden geldiğini görsün" value="${kac(e.evSahibi)}"></div>
+      <div class="yan-yana">
+        <div class="alan"><label for="tarih">Tarih</label><input id="tarih" type="date" name="tarih" value="${kac(tarih || vars)}"></div>
+        <div class="alan"><label for="saat">Geliş saati</label><input id="saat" type="time" name="saat" value="${kac(saat || '19:30')}"></div>
+      </div>
+      <div class="alan"><label for="kisi">Kaç kişi geliyor?</label><input id="kisi" type="number" min="1" max="200" name="kisi" placeholder="6" value="${kac(e.kisi)}"></div>
+      <div class="alan"><label for="not">Misafirlere not <span class="soluk">(isteğe bağlı)</span></label><textarea id="not" name="not" maxlength="200" placeholder="Adres, park yeri, getirmeleri gereken bir şey…">${kac(e.not)}</textarea></div>
+    </form>
+    <p class="ust-yazi">${durum.etkinlik ? 'Konseptler' : 'Adım 2 / 2'}</p>
+    <h2 style="margin:6px 0 6px">Misafirler hangi konseptlerden seçsin?</h2>
+    <p class="soluk" style="margin-bottom:16px">En az 2 tane işaretle. Davet linkini açan misafirler bunlar arasından oy verecek.</p>
+    <div class="konseptler">
+      ${KONSEPTLER.map(k => `<button type="button" class="konsept ${secili.includes(k.id) ? 'secili' : ''}" style="--k:${k.renk}" data-eylem="konsept-sec" data-k="${k.id}">
+        <span class="emo">${k.emo}</span><b>${k.ad}</b><small>${k.aciklama}</small></button>`).join('')}
+    </div>
+    <button class="btn pembe tam" data-eylem="etkinlik-kaydet">${durum.etkinlik ? 'Kaydet' : 'Davetiyeyi oluştur ✨'}</button>
+  </section>`;
+}
+
+function sAna() {
+  const e = durum.etkinlik, k = konsept(e.secilen);
+  const toplam = durum.gorevler.length, biten = durum.gorevler.filter(g => g.bitti).length;
+  const yuzde = toplam ? Math.round(biten / toplam * 100) : 0;
+  const siradaki = durum.gorevler.filter(g => !g.bitti).sort((a, b) => zamani(a) - zamani(b))[0];
+  const gelisYakin = !e.gelis && Date.now() > planliGelis() - 3 * 60 * DK;
+  const izinYok = 'Notification' in window && Notification.permission !== 'granted';
+  const oySayisi = durum.oylar.length, ondeki = konsept(onde());
+
+  const sayacKart = e.gelis
+    ? `<div class="kart renkli"><p class="ust-yazi" style="color:var(--murekkep)">Misafirler burada 🎉</p>
+        <h2 style="margin:6px 0">${kac(e.baslik)}</h2><p><b id="gecen">${kalanYaz(e.gelis).replace(' geçti', '')}</b> önce geldiler. Keyfini çıkar!</p></div>`
+    : `<div class="kart renkli">
+        <div class="kart-ust"><p class="ust-yazi" style="color:var(--murekkep)">Misafirlerin gelmesine</p>${k ? `<span class="etiket">${k.emo} ${k.ad}</span>` : ''}</div>
+        <h2>${kac(e.baslik)}</h2>
+        <div class="sayac" id="sayac">${sayacHtml()}</div>
+        <p style="margin-top:12px;font-weight:600">📅 ${tarihYaz(planliGelis())}${e.kisi ? ` · 👥 ${e.kisi} kişi` : ''}</p>
+        ${gelisYakin ? '<button class="btn tam" style="margin-top:14px" data-eylem="geldiler">🚪 Misafirler geldi!</button>' : ''}
+      </div>`;
+
+  return `<section class="gir">
+    ${ust(e.evSahibi ? `<span class="etiket acik">👋 ${kac(e.evSahibi)}</span>` : '')}
+    ${sayacKart}
+    ${izinYok ? `<div class="kart lila uyari"><span class="emo">🔔</span><div style="flex:1"><p><b>Hatırlatmaları aç</b><br>Her adımın zamanı geldiğinde haber verelim.</p></div><button class="btn kucuk" data-eylem="izin">Aç</button></div>` : ''}
+    <div class="kart">
+      <div class="ilerleme">
+        <div class="halka" style="--p:${yuzde}"><span>%${yuzde}</span></div>
+        <div style="flex:1;min-width:0">
+          <p class="ust-yazi">Sıradaki</p>
+          ${siradaki ? `<h3 style="margin:4px 0">${kac(siradaki.ad)}</h3><p class="soluk" style="font-size:14px">${kisaTarih(zamani(siradaki))} · <b style="color:var(--pembe)">${kalanYaz(zamani(siradaki))}</b></p>`
+                     : `<h3 style="margin:4px 0">Her şey tamam! 🙌</h3><p class="soluk">${biten}/${toplam} görev bitti</p>`}
+        </div>
+      </div>
+      ${siradaki ? `<div class="btn-sira" style="margin-top:14px"><button class="btn limon kucuk" data-eylem="tamamla" data-id="${siradaki.id}">✓ Yaptım</button><a class="btn beyaz kucuk" href="#liste">Tüm liste (${biten}/${toplam})</a></div>` : ''}
+    </div>
+    <div class="kart ${k ? '' : 'mor'}">
+      ${k ? `<p class="ust-yazi">Konsept belli</p><h3 style="margin:6px 0">${k.emo} ${k.ad}</h3><p class="soluk">${oySayisi} misafir oy verdi. Konsepte özel görevler listene eklendi.</p>`
+          : `<p class="ust-yazi" style="color:rgba(255,255,255,.75)">Konsept oylaması</p>
+             <h3 style="margin:6px 0">${oySayisi ? `${oySayisi} kişi oy verdi${ondeki ? ` · önde: ${ondeki.emo} ${ondeki.ad}` : ''}` : 'Henüz oy yok'}</h3>
+             <p style="opacity:.85;margin-bottom:14px">Davet linkini gönder, misafirlerin gelmeden konsepti seçsin.</p>
+             <div class="btn-sira"><button class="btn limon kucuk" data-eylem="davet-paylas">💌 Daveti paylaş</button><a class="btn beyaz kucuk" href="#konsept">Oyları gör</a></div>`}
+    </div>
+  </section>`;
+}
+
+function sayacHtml() {
+  let fark = Math.max(0, planliGelis() - Date.now());
+  const g = Math.floor(fark / 864e5); fark %= 864e5;
+  const s = Math.floor(fark / 36e5); fark %= 36e5;
+  const d = Math.floor(fark / DK); const sn = Math.floor((fark % DK) / 1000);
+  return [[g, 'gün'], [s, 'saat'], [d, 'dakika'], [sn, 'saniye']].map(([n, e]) => `<div><b>${String(n).padStart(2, '0')}</b><span>${e}</span></div>`).join('');
+}
+
+function sListe() {
+  const liste = durum.gorevler.filter(g => g.asama === sekme).sort((a, b) => a.dk - b.dk);
+  const simdi = Date.now();
+  const gruplar = {};
+  liste.forEach(g => {
+    const anahtar = sekme === 'once' ? new Date(zamani(g)).toDateString() : (g.dk < 60 ? 'İlk saat' : g.dk < 120 ? 'Sohbet koyulaşırken' : 'Gecenin ilerisi');
+    (gruplar[anahtar] ||= []).push(g);
+  });
+  const grupAdi = a => sekme === 'gelince' ? a : kisaTarih(new Date(a).getTime()).replace(/ \d\d:\d\d$/, '');
+  const biten = liste.filter(g => g.bitti).length;
+
+  return `<section class="gir">
+    ${ust(`<span class="etiket">${biten}/${liste.length}</span>`)}
+    <h2 style="margin-bottom:16px">Yapılacaklar</h2>
+    <div class="sekmeler">
+      <button class="${sekme === 'once' ? 'aktif' : ''}" data-eylem="sekme" data-s="once">⏳ Gelmeden önce</button>
+      <button class="${sekme === 'gelince' ? 'aktif' : ''}" data-eylem="sekme" data-s="gelince">🚪 Geldiklerinde</button>
+    </div>
+    ${sekme === 'gelince' && !durum.etkinlik.gelis ? `<p class="soluk" style="font-size:14px;margin:-4px 4px 8px">Saatler planlanan gelişe göre. Misafirler gelince ana sayfadaki <b>“Misafirler geldi!”</b> düğmesine bas, saatler gerçek gelişe göre kaysın.</p>` : ''}
+    ${liste.length ? Object.entries(gruplar).map(([a, gs]) => `<p class="grup-baslik">${grupAdi(a)}</p>` + gs.map(g => {
+      const z = zamani(g), k = konsept(g.konsept);
+      const cls = g.bitti ? 'bitti' : (z <= simdi && simdi - z < 30 * DK) ? 'simdi' : z < simdi ? 'gecikti' : '';
+      return `<div class="gorev ${cls}">
+        <button class="kutu" data-eylem="tamamla" data-id="${g.id}" aria-label="${g.bitti ? 'Geri al' : 'Tamamlandı işaretle'}">${g.bitti ? '✓' : ''}</button>
+        <div class="gorev-govde"><div class="gorev-ad">${kac(g.ad)}${k ? `<span class="cip" style="--k:${k.renk}">${k.emo} ${k.ad}</span>` : ''}</div>
+          <div class="gorev-zaman">${goreli(g)} · ${tarihYaz(z, false)}${!g.bitti ? ` · <em>${kalanYaz(z)}</em>` : ''}</div></div>
+        <button class="sil" data-eylem="sil" data-id="${g.id}" aria-label="Sil">✕</button>
+      </div>`;
+    }).join('')).join('') : '<div class="bos"><b>🫧</b>Bu listede görev yok.</div>'}
+    <div class="kart" style="margin-top:20px">
+      <h3 style="margin-bottom:10px">＋ Görev ekle</h3>
+      <form id="form-gorev" class="ekle">
+        <input name="ad" maxlength="80" placeholder="${sekme === 'once' ? 'Ör. Çiçek al' : 'Ör. Meyve tabağı getir'}" style="grid-column:1/-1">
+        <div class="tam-satir">
+          <input name="sure" type="number" min="0" max="999" value="${sekme === 'once' ? 2 : 45}" aria-label="Süre">
+          <select name="birim" aria-label="Birim"><option value="1">dakika</option><option value="60" ${sekme === 'once' ? 'selected' : ''}>saat</option><option value="1440">gün</option></select>
+        </div>
+        <p class="soluk" style="grid-column:1/-1;font-size:13px">${sekme === 'once' ? 'Gelişten ne kadar önce?' : 'Geldikten ne kadar sonra?'}</p>
+        <button class="btn pembe" style="grid-column:1/-1">Ekle</button>
+      </form>
+    </div>
+  </section>`;
+}
+
+function sKonsept() {
+  const e = durum.etkinlik, sayi = oySayilari(), en = Math.max(1, ...Object.values(sayi)), ondeki = onde();
+  const link = davetLinki();
+  return `<section class="gir">
+    ${ust()}
+    <h2 style="margin-bottom:16px">Konsept 🎉</h2>
+    <div class="kart renkli">
+      <h3>💌 Davet linki</h3>
+      <p style="margin:6px 0 12px">Misafirlerin bu linki açınca davetiyeni görür ve konsept seçer. Seçimlerini sana bir cevap linkiyle gönderirler; o linke dokunduğunda oy buraya kaydolur.</p>
+      <div class="link-kutu"><input readonly value="${kac(link)}" aria-label="Davet linki"><button class="btn kucuk" data-eylem="kopyala">Kopyala</button></div>
+      <div class="btn-sira" style="margin-top:12px">
+        <button class="btn beyaz kucuk" data-eylem="davet-paylas">📤 Paylaş</button>
+        <button class="btn beyaz kucuk" data-eylem="davet-whatsapp">💬 WhatsApp</button>
+        <a class="btn beyaz kucuk" href="${kac(link)}" target="_blank">👀 Önizle</a>
+      </div>
+    </div>
+    <div class="kart">
+      <div class="kart-ust"><h3>🗳️ Oylar</h3><span class="etiket">${durum.oylar.length} oy</span></div>
+      ${e.konseptler.map(id => { const k = konsept(id); return `<div class="oy-satiri"><span class="emo">${k.emo}</span>
+        <div><b>${k.ad}</b>${id === ondeki ? ' <span class="cip" style="--k:var(--limon)">önde</span>' : ''}<div class="bar"><i style="--k:${k.renk};width:${sayi[id] / en * 100}%"></i></div></div><b>${sayi[id]}</b></div>`; }).join('')}
+      ${durum.oylar.length ? `<div class="ayrac"></div><div class="kisiler">${durum.oylar.map(o => `<span class="kisi" title="${kac(o.mesaj || '')}"><i>${konsept(o.konsept)?.emo || '❓'}</i>${kac(o.ad)}</span>`).join('')}</div>
+        ${durum.oylar.filter(o => o.mesaj).map(o => `<p class="soluk" style="font-size:14px;margin-top:10px">💬 <b>${kac(o.ad)}:</b> ${kac(o.mesaj)}</p>`).join('')}` : '<p class="soluk">Henüz kimse oy vermedi. Linki paylaş, oylar burada belirsin.</p>'}
+    </div>
+    <h3 style="margin:24px 4px 6px">Konsepti belirle</h3>
+    <p class="soluk" style="margin:0 4px 14px">Oylamayı bekleyebilir ya da istediğin an kendin seçebilirsin. Seçtiğin konsepte özel görevler listene eklenir.</p>
+    <div class="konseptler">
+      ${e.konseptler.map(id => { const k = konsept(id); return `<button class="konsept ${e.secilen === id ? 'secili' : ''}" style="--k:${k.renk}" data-eylem="konsept-uygula" data-k="${id}">
+        ${e.secilen !== id && sayi[id] ? `<span class="oy">${sayi[id]}</span>` : ''}<span class="emo">${k.emo}</span><b>${k.ad}</b><small>${k.aciklama}</small></button>`; }).join('')}
+    </div>
+    ${e.secilen ? '<button class="btn beyaz tam" data-eylem="konsept-uygula" data-k="">Seçimi kaldır</button>' : ''}
+  </section>`;
+}
+
+function sAyar() {
+  const izin = !('Notification' in window) ? 'desteklenmiyor' : Notification.permission;
+  const izinYazi = { granted: 'Açık ✅', denied: 'Engelli 🚫', default: 'Kapalı', desteklenmiyor: 'Bu tarayıcıda yok' }[izin];
+  return `<section class="gir">
+    ${ust()}
+    <h2 style="margin-bottom:16px">Ayarlar</h2>
+    <div class="kart">
+      <div class="kart-ust"><h3>🔔 Hatırlatmalar</h3><span class="etiket acik">${izinYazi}</span></div>
+      <p class="soluk" style="font-size:14px;line-height:1.5;margin-bottom:12px">Uygulama açıkken (arka planda da olsa) her görevin saati gelince bildirim gelir. Telefon kilitliyken de garanti hatırlatma için görevleri takvimine ekle.</p>
+      ${izin === 'denied' ? '<p style="font-size:14px;margin-bottom:12px">Bildirimler tarayıcı ayarlarından engellenmiş. Site ayarlarından izin verip sayfayı yenile.</p>' : ''}
+      <div class="btn-sira">
+        ${izin === 'default' ? '<button class="btn pembe kucuk" data-eylem="izin">Bildirimleri aç</button>' : ''}
+        ${izin === 'granted' ? '<button class="btn beyaz kucuk" data-eylem="test">Deneme bildirimi</button>' : ''}
+        <button class="btn limon kucuk" data-eylem="takvim">📅 Takvime ekle</button>
+      </div>
+    </div>
+    <div class="kart">
+      <h3 style="margin-bottom:12px">✏️ Davet</h3>
+      <div class="btn-sira">
+        <a class="btn beyaz kucuk" href="#yeni">Daveti düzenle</a>
+        ${durum.etkinlik.gelis ? '<button class="btn beyaz kucuk" data-eylem="gelis-geri">Geliş saatini sıfırla</button>' : ''}
+      </div>
+    </div>
+    <div class="kart">
+      <h3 style="margin-bottom:6px">🧹 Yeni bir davete başla</h3>
+      <p class="soluk" style="font-size:14px;margin-bottom:12px">Bu davetin listesi ve oyları silinir.</p>
+      <button class="btn kucuk" style="background:#E0344B" data-eylem="sifirla">Her şeyi sil</button>
+    </div>
+    <p class="soluk" style="text-align:center;font-size:13px">Verilerin yalnızca bu cihazda saklanır.</p>
+  </section>`;
+}
+
+/* Misafirin gördüğü sayfa */
+function sDavet() {
+  const d = coz(location.hash.slice(7));
+  if (!d || !Array.isArray(d.k)) return `<section class="gir">${ust()}<div class="kart bos"><b>🤔</b>Bu davet linki bozuk görünüyor. Ev sahibinden linki tekrar iste.</div></section>`;
+  const onceki = JSON.parse(localStorage.getItem('misafir-cevap-' + d.i) || 'null') || {};
+  const tarih = new Date(d.d).getTime();
+  return `<section class="gir" id="davet" data-i="${kac(d.i)}">
+    ${ust()}
+    <div class="kart davetiye">
+      <span class="konfeti" style="top:14px;left:16px;transform:rotate(-18deg)">🎊</span>
+      <span class="konfeti" style="top:18px;right:18px;transform:rotate(14deg)">🥂</span>
+      <p class="ust-yazi" style="color:var(--murekkep)">${d.h ? `${kac(d.h)} seni davet ediyor` : 'Davetlisin!'}</p>
+      <h1 class="dev">${kac(d.t)}</h1>
+      <span class="tarih">📅 ${isNaN(tarih) ? '' : tarihYaz(tarih)}</span>
+      ${d.n ? `<p>${kac(d.n)}</p>` : ''}
+    </div>
+    <h2 style="margin:26px 4px 6px">Konsepti sen seç! 🗳️</h2>
+    <p class="soluk" style="margin:0 4px 16px">Hangisi olsun? Birini seç, en çok oyu alan konsept olur.</p>
+    <div class="konseptler">
+      ${d.k.map(id => { const k = konsept(id); if (!k) return ''; return `<button class="konsept ${onceki.k === id ? 'secili' : ''}" style="--k:${k.renk}" data-eylem="misafir-sec" data-k="${id}">
+        <span class="emo">${k.emo}</span><b>${k.ad}</b><small>${k.aciklama}</small></button>`; }).join('')}
+    </div>
+    <div class="kart">
+      <div class="alan"><label for="g-ad">Adın</label><input id="g-ad" maxlength="30" placeholder="Ev sahibi kimin seçtiğini görsün" value="${kac(onceki.g)}"></div>
+      <div class="alan"><label for="g-mesaj">Bir not bırak <span class="soluk">(isteğe bağlı)</span></label><input id="g-mesaj" maxlength="120" placeholder="Tatlıyı ben getiririm 🍰" value="${kac(onceki.m)}"></div>
+      <p id="ipucu" class="soluk" style="font-size:14px;margin-bottom:14px">${onceki.k ? '💡 ' + kac(konsept(onceki.k)?.ipucu) : ''}</p>
+      <button class="btn pembe tam" data-eylem="misafir-gonder" data-h="${kac(d.h || 'Ev sahibi')}">Seçimimi gönder 🚀</button>
+      <p class="soluk" style="font-size:13px;margin-top:10px;text-align:center">Seçimin, ev sahibine bir mesaj linkiyle gider.</p>
+    </div>
+  </section>`;
+}
+
+/* Ev sahibinin açtığı cevap linki */
+function cevapIsle() {
+  const c = coz(location.hash.slice(7));
+  history.replaceState(null, '', temelAdres() + '#konsept');
+  if (!c || !c.k) { toast('Bu cevap linki okunamadı 🤔'); return; }
+  if (!durum.etkinlik) { toast('Bu cihazda bir davet yok. Cevabı daveti oluşturduğun cihazda aç.'); return; }
+  if (c.i !== durum.etkinlik.id) { toast('Bu cevap başka bir davete ait.'); return; }
+  const ad = (c.g || 'Misafir').trim();
+  const varolan = durum.oylar.find(o => o.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'));
+  if (varolan) Object.assign(varolan, { konsept: c.k, mesaj: c.m || '', zaman: Date.now() });
+  else durum.oylar.push({ ad, konsept: c.k, mesaj: c.m || '', zaman: Date.now() });
+  kaydet();
+  const k = konsept(c.k);
+  setTimeout(() => toast(`🎉 ${ad} oy verdi: ${k ? k.emo + ' ' + k.ad : ''}`), 300);
+}
+
+/* ---------- Çizim ---------- */
+function ciz() {
+  let s = sayfa();
+  if (s === 'cevap') { cevapIsle(); s = sayfa(); }
+  vurguRengi();
+  const sayfalar = { giris: sGiris, yeni: sYeni, ana: sAna, liste: sListe, konsept: sKonsept, ayar: sAyar, davet: sDavet };
+  $('#app').innerHTML = sayfalar[s]();
+  const misafirModu = ['giris', 'yeni', 'davet'].includes(s);
+  $('#nav').hidden = misafirModu;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('aktif', b.dataset.go === s));
+  if (s === 'davet') document.documentElement.style.setProperty('--vurgu', '#C6F432');
+  clearInterval(sayacZamani);
+  if (s === 'ana' && !durum.etkinlik.gelis) sayacZamani = setInterval(() => { const el = $('#sayac'); if (el) el.innerHTML = sayacHtml(); }, 1000);
+}
+
+/* ---------- Etkileşimler ---------- */
+document.addEventListener('click', e => {
+  const nav = e.target.closest('[data-go]');
+  if (nav) { location.hash = nav.dataset.go; return; }
+  const b = e.target.closest('[data-eylem]');
+  if (!b) return;
+  const eylem = b.dataset.eylem;
+  const g = b.dataset.id && durum.gorevler.find(x => x.id === b.dataset.id);
+
+  switch (eylem) {
+    case 'konsept-sec': b.classList.toggle('secili'); break;
+    case 'etkinlik-kaydet': etkinlikKaydet($('#form-etkinlik')); break;
+    case 'tamamla':
+      if (!g) break;
+      g.bitti = !g.bitti; kaydet();
+      if (g.bitti) { toast(['Süpersin! ✨', 'Bir tane daha bitti 💪', 'Harika gidiyor 🎉', 'Tik! ✅'][Math.floor(Math.random() * 4)]); if (navigator.vibrate) navigator.vibrate(30); }
+      ciz(); break;
+    case 'sil':
+      if (!g) break;
+      durum.gorevler = durum.gorevler.filter(x => x !== g); kaydet(); ciz(); toast('Görev silindi'); break;
+    case 'sekme': sekme = b.dataset.s; ciz(); break;
+    case 'izin': bildirimIzni(); break;
+    case 'test': bildir('Misafir Var!', 'Hatırlatmalar çalışıyor 🎉'); break;
+    case 'takvim': takvimeEkle(); break;
+    case 'geldiler': {
+      durum.etkinlik.gelis = Date.now();
+      durum.gorevler.forEach(x => { if (x.asama === 'gelince') x.bildirildi = x.dk <= 0; });
+      kaydet(); toast('Hoş geldiler! 🎉 Saatler gerçek gelişe göre ayarlandı'); sekme = 'gelince'; location.hash = 'liste'; ciz(); break;
+    }
+    case 'gelis-geri': durum.etkinlik.gelis = null; gecmisleriSustur(); kaydet(); ciz(); toast('Geliş saati planlanan saate döndü'); break;
+    case 'davet-paylas': {
+      const ev = durum.etkinlik;
+      paylas(ev.baslik, `${ev.evSahibi || 'Ben'} seni “${ev.baslik}” davetine çağırıyor! 🎉 Konsepti sen seç:`, davetLinki()); break;
+    }
+    case 'davet-whatsapp': {
+      const ev = durum.etkinlik;
+      whatsapp(`🎉 “${ev.baslik}” davetine bekliyorum! ${tarihYaz(planliGelis())}. Gelmeden konsepti seç: ${davetLinki()}`); break;
+    }
+    case 'kopyala': kopyala(davetLinki()); break;
+    case 'konsept-uygula': {
+      const id = b.dataset.k || null;
+      konseptUygula(durum.etkinlik.secilen === id ? null : id);
+      const k = konsept(durum.etkinlik.secilen);
+      toast(k ? `${k.emo} ${k.ad} seçildi! Özel görevler listene eklendi` : 'Konsept seçimi kaldırıldı');
+      ciz(); break;
+    }
+    case 'misafir-sec': {
+      document.querySelectorAll('[data-eylem="misafir-sec"]').forEach(x => x.classList.toggle('secili', x === b));
+      b.querySelector('.emo').classList.remove('zipla'); void b.offsetWidth; b.querySelector('.emo').classList.add('zipla');
+      $('#ipucu').textContent = '💡 ' + konsept(b.dataset.k).ipucu; break;
+    }
+    case 'misafir-gonder': {
+      const secili = document.querySelector('[data-eylem="misafir-sec"].secili');
+      const ad = $('#g-ad').value.trim(), mesaj = $('#g-mesaj').value.trim();
+      if (!secili) { toast('Önce bir konsept seç 👆'); break; }
+      if (!ad) { toast('Adını yazar mısın? ✍️'); $('#g-ad').focus(); break; }
+      const i = $('#davet').dataset.i, k = konsept(secili.dataset.k);
+      const cevap = { i, g: ad, k: k.id, m: mesaj };
+      localStorage.setItem('misafir-cevap-' + i, JSON.stringify(cevap));
+      const url = `${temelAdres()}#cevap=${kodla(cevap)}`;
+      const metin = `Merhaba ${b.dataset.h}! Ben ${ad}, oyum ${k.emo} ${k.ad} 🎉${mesaj ? ` — ${mesaj}` : ''}\nOyumu kaydetmek için dokun:`;
+      if (navigator.share) paylas('Konsept seçimim', metin, url);
+      else whatsapp(`${metin} ${url}`);
+      break;
+    }
+    case 'sifirla':
+      if (confirm('Bu davetin tüm listesi ve oyları silinsin mi?')) { durum = { etkinlik: null, gorevler: [], oylar: [] }; kaydet(); location.hash = ''; ciz(); }
+      break;
+  }
+});
+
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'form-gorev') return;
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(e.target));
+  if (!v.ad.trim()) return toast('Görevin adını yaz ✍️');
+  const dk = Math.round((+v.sure || 0) * +v.birim) * (sekme === 'once' ? -1 : 1);
+  const g = gorevYap(v.ad.trim(), dk, sekme);
+  g.bildirildi = zamani(g) <= Date.now();
+  durum.gorevler.push(g); kaydet(); ciz(); toast('Görev eklendi ✨');
+});
+
+window.addEventListener('hashchange', ciz);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { zamanlayici(); if (['ana', 'liste'].includes(sayfa())) ciz(); } });
+
+/* ---------- Başlat ---------- */
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+ciz();
+zamanlayici();
+setInterval(zamanlayici, 15000);
