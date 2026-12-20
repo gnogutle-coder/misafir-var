@@ -68,6 +68,10 @@ function kaydet() { localStorage.setItem(ANAHTAR, JSON.stringify(durum)); }
 /* ---------- Yardımcılar ---------- */
 const $ = s => document.querySelector(s);
 const kimlik = () => Math.random().toString(36).slice(2, 10);
+function uzunKimlik() {
+  const harf = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(20)), b => harf[b % harf.length]).join('');
+}
 const kac = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const konsept = id => KONSEPTLER.find(k => k.id === id);
 const DK = 60000;
@@ -225,7 +229,7 @@ function davetSakla(d, kod) {
   localStorage.setItem(DAVETLER, JSON.stringify(liste.slice(0, 20)));
 }
 function linkAc(metin) {
-  const m = String(metin || '').match(/#(davet|cevap)=([A-Za-z0-9_-]+)/);
+  const m = String(metin || '').match(/#(davet|cevap|d)=([A-Za-z0-9_-]+)/);
   if (!m) { toast('Bunda bir davet ya da cevap linki bulamadım 🤔'); return; }
   location.hash = `${m[1]}=${m[2]}`;
 }
@@ -248,12 +252,44 @@ function gelenDavetlerHtml() {
   if (!liste.length) return '';
   return `<h3 style="margin:24px 4px 12px">💌 Davet edildiğin etkinlikler</h3>` + liste.map(x => {
     const oy = JSON.parse(localStorage.getItem('misafir-cevap-' + x.i) || 'null'), k = oy && konsept(oy.k);
-    return `<a class="kart gelen" href="#davet=${kac(x.kod)}">
+    return `<a class="kart gelen" href="#${kac(x.kod.includes('=') ? x.kod : 'davet=' + x.kod)}">
       <div style="flex:1;min-width:0"><b>${kac(x.t)}</b><p class="soluk" style="font-size:13.5px;margin-top:3px">${x.h ? kac(x.h) + ' · ' : ''}${kisaTarih(x.d)}</p></div>
       <span class="etiket ${k ? '' : 'acik'}">${k ? k.emo + ' Oy verdin' : 'Oy ver →'}</span></a>`;
   }).join('');
 }
-const davetLinki = () => `${temelAdres()}#davet=${davetKodu()}`;
+const davetLinki = () => durum.etkinlik.bulut ? `${temelAdres()}#d=${durum.etkinlik.id}` : `${temelAdres()}#davet=${davetKodu()}`;
+
+/* ---------- Bulut eşitleme ---------- */
+async function davetiBuluta() {
+  const e = durum.etkinlik;
+  if (!e) return;
+  try {
+    await bulut.davetYaz(e.id, { baslik: e.baslik, evSahibi: e.evSahibi || '', tarih: e.tarih, not: e.not || '', konseptler: e.konseptler, secilen: e.secilen || '', guncelleme: Date.now() });
+    if (!e.bulut) { e.bulut = true; kaydet(); if (sayfa() === 'konsept') ciz(); }
+    oylariGuncelle();
+  } catch (h) { console.warn('Davet buluta yazılamadı', h); }
+}
+
+let oyCekiliyor = false;
+async function oylariGuncelle() {
+  const e = durum.etkinlik;
+  if (!e?.bulut || oyCekiliyor || document.hidden) return;
+  oyCekiliyor = true;
+  try {
+    const gelen = await bulut.oylariOku(e.id);
+    if (durum.etkinlik !== e) return;
+    const eski = new Map(durum.oylar.filter(o => o.uid).map(o => [o.uid, o]));
+    const yeniler = gelen.filter(o => { const x = eski.get(o.uid); return !x || x.zaman !== o.zaman; });
+    const adlar = new Set(gelen.map(o => o.ad.toLocaleLowerCase('tr')));
+    durum.oylar = [...durum.oylar.filter(o => !o.uid && !adlar.has(o.ad.toLocaleLowerCase('tr'))), ...gelen];
+    if (yeniler.length || eski.size !== gelen.length) {
+      kaydet();
+      if (['ana', 'konsept'].includes(sayfa())) ciz();
+      yeniler.forEach(o => { const k = konsept(o.konsept); bildir('🗳️ Yeni oy', `${o.ad}: ${k ? k.emo + ' ' + k.ad : ''}${o.mesaj ? ' · ' + o.mesaj : ''}`); });
+    }
+  } catch (h) { console.warn('Oylar alınamadı', h); }
+  finally { oyCekiliyor = false; }
+}
 async function paylas(baslik, metin, url) {
   if (navigator.share) {
     try { await navigator.share({ title: baslik, text: `${metin}\n${url}` }); return; } catch (h) { if (h.name === 'AbortError') return; }
@@ -280,7 +316,7 @@ function etkinlikKaydet(form) {
   if (!v.tarih || !v.saat) return toast('Tarih ve saati seç 📅');
   if (secilen.length < 2) return toast('Misafirlerin seçebilmesi için en az 2 konsept işaretle');
   const yeni = !durum.etkinlik;
-  const e = durum.etkinlik || { id: kimlik(), secilen: null, gelis: null };
+  const e = durum.etkinlik || { id: uzunKimlik(), secilen: null, gelis: null };
   Object.assign(e, { baslik: v.baslik.trim(), evSahibi: v.evSahibi.trim(), tarih: `${v.tarih}T${v.saat}`, kisi: +v.kisi || null, not: v.not.trim(), konseptler: secilen });
   durum.etkinlik = e;
   if (yeni) { durum.gorevler = TEMEL_GOREVLER.map(([a, d, s]) => gorevYap(a, d, s)); durum.oylar = []; }
@@ -289,6 +325,7 @@ function etkinlikKaydet(form) {
   kaydet();
   toast(yeni ? 'Davetin hazır! Şimdi misafirlerine gönder 💌' : 'Değişiklikler kaydedildi ✨');
   location.hash = yeni ? 'konsept' : 'ana';
+  davetiBuluta();
 }
 
 function konseptUygula(id) {
@@ -304,6 +341,7 @@ function konseptUygula(id) {
     });
   }
   kaydet(); vurguRengi();
+  davetiBuluta();
 }
 
 /* ---------- Oy sayımı ---------- */
@@ -322,7 +360,7 @@ function onde() {
 /* ---------- Sayfalar ---------- */
 function sayfa() {
   const h = location.hash.slice(1);
-  if (h.startsWith('davet=')) return 'davet';
+  if (h.startsWith('davet=') || h.startsWith('d=')) return 'davet';
   if (h.startsWith('cevap=')) return 'cevap';
   if (!durum.etkinlik) return h === 'yeni' ? 'yeni' : 'giris';
   return ['ana', 'liste', 'konsept', 'ayar', 'yeni', 'onizle'].includes(h) ? h : 'ana';
@@ -487,7 +525,7 @@ function sKonsept() {
     <h2 style="margin-bottom:16px">Konsept 🎉</h2>
     <div class="kart renkli">
       <h3>💌 Davet linki</h3>
-      <p style="margin:6px 0 12px">Misafirlerin bu linki açınca davetiyeni görür ve konsept seçer. Seçimlerini sana bir cevap linkiyle gönderirler; o linke dokunduğunda oy buraya kaydolur.</p>
+      <p style="margin:6px 0 12px">${e.bulut ? 'Misafirlerin bu linki açınca davetiyeni görür ve konsept seçer. Oyları buraya kendiliğinden gelir, yeni oy gelince haber veririz 🔔' : 'Misafirlerin bu linki açınca davetiyeni görür ve konsept seçer. Seçimlerini sana bir cevap linkiyle gönderirler; o linke dokunduğunda oy buraya kaydolur.'}</p>
       <div class="link-kutu"><input readonly value="${kac(link)}" aria-label="Davet linki"><button class="btn kucuk" data-eylem="kopyala">Kopyala</button></div>
       <div class="btn-sira" style="margin-top:12px">
         <button class="btn beyaz kucuk" data-eylem="davet-paylas">📤 Paylaş</button>
@@ -502,7 +540,7 @@ function sKonsept() {
       ${durum.oylar.length ? `<div class="ayrac"></div><div class="kisiler">${durum.oylar.map(o => `<span class="kisi" title="${kac(o.mesaj || '')}"><i>${konsept(o.konsept)?.emo || '❓'}</i>${kac(o.ad)}</span>`).join('')}</div>
         ${durum.oylar.filter(o => o.mesaj).map(o => `<p class="soluk" style="font-size:14px;margin-top:10px">💬 <b>${kac(o.ad)}:</b> ${kac(o.mesaj)}</p>`).join('')}` : '<p class="soluk">Henüz kimse oy vermedi. Linki paylaş, oylar burada belirsin.</p>'}
     </div>
-    ${yapistirKarti('📥 Misafirden cevap mı geldi?', 'Misafirin gönderdiği cevap linkine dokununca oy kaydolur. iPhone’da link tarayıcıda açılırsa oy uygulamaya geçmez: linki kopyala ve buraya yapıştır.')}
+    ${e.bulut ? '' : yapistirKarti('📥 Misafirden cevap mı geldi?', 'Misafirin gönderdiği cevap linkine dokununca oy kaydolur. iPhone’da link tarayıcıda açılırsa oy uygulamaya geçmez: linki kopyala ve buraya yapıştır.')}
     <h3 style="margin:24px 4px 6px">Konsepti belirle</h3>
     <p class="soluk" style="margin:0 4px 14px">Oylamayı bekleyebilir ya da istediğin an kendin seçebilirsin. Seçtiğin konsepte özel görevler listene eklenir.</p>
     <div class="konseptler">
@@ -546,13 +584,35 @@ function sAyar() {
 }
 
 /* Misafirin gördüğü sayfa */
+const bulutDavetleri = {};
+function buluttanDavet(id) {
+  const kayit = bulutDavetleri[id];
+  if (kayit && (kayit.yukleniyor || kayit.yenileniyor || Date.now() - kayit.zaman < 15000)) return kayit;
+  if (kayit) kayit.yenileniyor = true; else bulutDavetleri[id] = { yukleniyor: true };
+  const once = JSON.stringify(kayit?.d || null);
+  bulut.davetOku(id).then(b => {
+    bulutDavetleri[id] = b ? { d: { i: id, t: b.baslik, h: b.evSahibi, d: b.tarih, n: b.not, k: b.konseptler || [], s: b.secilen }, zaman: Date.now() } : { yok: true, zaman: Date.now() };
+  }).catch(() => { bulutDavetleri[id] = kayit?.d ? { ...kayit, yenileniyor: false, zaman: Date.now() } : { hata: true, zaman: Date.now() }; })
+    .finally(() => { if (location.hash === '#d=' + id && JSON.stringify(bulutDavetleri[id].d || null) !== once) ciz(); });
+  return kayit || bulutDavetleri[id];
+}
+
 function sDavet(onizleme = false) {
-  const d = onizleme ? davetVerisi() : davetCoz(coz(location.hash.slice(7)));
+  const h = location.hash.slice(1);
+  let d;
+  if (onizleme) d = { ...davetVerisi(), s: durum.etkinlik.secilen };
+  else if (h.startsWith('d=')) {
+    const id = h.slice(2), kayit = buluttanDavet(id);
+    if (kayit.yukleniyor) return `<section class="gir">${ust()}<div class="kart bos"><b>💌</b>Davetiye açılıyor…</div></section>`;
+    if (kayit.yok) return `<section class="gir">${ust()}<div class="kart bos"><b>🫥</b>Bu davet artık yok. Ev sahibi silmiş olabilir.</div></section>`;
+    if (kayit.hata) return `<section class="gir">${ust()}<div class="kart bos"><b>📶</b>Davete ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.<br><br><button class="btn kucuk" data-eylem="davet-tekrar" data-id="${kac(id)}">Tekrar dene</button></div></section>`;
+    d = kayit.d;
+  } else d = davetCoz(coz(h.slice(6)));
   if (!d || !Array.isArray(d.k)) return `<section class="gir">${ust()}<div class="kart bos"><b>🤔</b>Bu davet linki bozuk görünüyor. Ev sahibinden linki tekrar iste.</div></section>`;
   const onceki = JSON.parse(localStorage.getItem('misafir-cevap-' + d.i) || 'null') || {};
   const tarih = new Date(d.d).getTime();
   const kendi = onizleme || (durum.etkinlik && durum.etkinlik.id === d.i);
-  if (!kendi) davetSakla(d, location.hash.slice(7));
+  if (!kendi) davetSakla(d, h);
   return `<section class="gir" id="davet" data-i="${kac(d.i)}" data-onizleme="${kendi ? 1 : ''}">
     ${kendi ? `<div class="onizle-bar"><span>👀 ${onizleme ? 'Misafir görünümü' : 'Bu senin davetin'}</span><a class="btn kucuk" href="#konsept">✕ Kapat</a></div>` : ust('<a class="btn beyaz kucuk" href="#ana">🏠 Uygulama</a>')}
     <div class="kart davetiye">
@@ -563,6 +623,7 @@ function sDavet(onizleme = false) {
       <span class="tarih">📅 ${isNaN(tarih) ? '' : tarihYaz(tarih)}</span>
       ${d.n ? `<p>${kac(d.n)}</p>` : ''}
     </div>
+    ${konsept(d.s) ? `<div class="kart limon" style="text-align:center"><p class="ust-yazi" style="color:var(--murekkep)">Konsept belli oldu</p><h2 style="margin:8px 0 4px">${konsept(d.s).emo} ${konsept(d.s).ad}</h2><p>💡 ${kac(konsept(d.s).ipucu)}</p></div>` : ''}
     <h2 style="margin:26px 4px 6px">Konsepti sen seç! 🗳️</h2>
     <p class="soluk" style="margin:0 4px 16px">Hangisi olsun? Birini seç, en çok oyu alan konsept olur.</p>
     <div class="konseptler">
@@ -574,7 +635,7 @@ function sDavet(onizleme = false) {
       <div class="alan"><label for="g-mesaj">Bir not bırak <span class="soluk">(isteğe bağlı)</span></label><input id="g-mesaj" maxlength="120" placeholder="Tatlıyı ben getiririm 🍰" value="${kac(onceki.m)}"></div>
       <p id="ipucu" class="soluk" style="font-size:14px;margin-bottom:14px">${onceki.k ? '💡 ' + kac(konsept(onceki.k)?.ipucu) : ''}</p>
       <button class="btn pembe tam" data-eylem="misafir-gonder" data-h="${kac(d.h || 'Ev sahibi')}">Seçimimi gönder 🚀</button>
-      <p class="soluk" style="font-size:13px;margin-top:10px;text-align:center">Seçimin, ev sahibine bir mesaj linkiyle gider.</p>
+      <p class="soluk" style="font-size:13px;margin-top:10px;text-align:center">${onceki.gonderildi ? '✅ Oyun iletildi. İstersen değiştirip tekrar gönderebilirsin.' : 'Seçimin ev sahibinin uygulamasına anında düşer.'}</p>
     </div>
     ${!kendi && !uygulamada() ? `<div class="kart lila">
       <h3 style="margin-bottom:6px">📲 Misafir Var! uygulaman var mı?</h3>
@@ -709,19 +770,35 @@ document.addEventListener('click', e => {
       if (!ad) { toast('Adını yazar mısın? ✍️'); $('#g-ad').focus(); break; }
       const i = $('#davet').dataset.i, k = konsept(secili.dataset.k);
       const cevap = { i, g: ad, k: k.id, m: mesaj };
-      const kod = kodla(mesaj ? [i, ad, sira(k.id), mesaj] : [i, ad, sira(k.id)]);
-      localStorage.setItem('misafir-cevap-' + i, JSON.stringify(cevap));
-      const url = `${temelAdres()}#cevap=${kod}`;
-      const metin = `Merhaba ${b.dataset.h}! Ben ${ad}, oyum ${k.emo} ${k.ad} 🎉${mesaj ? ` — ${mesaj}` : ''}\nOyumu kaydetmek için dokun:`;
-      if (navigator.share) paylas('Konsept seçimim', metin, url);
-      else whatsapp(`${metin} ${url}`);
+      b.disabled = true; b.textContent = 'Gönderiliyor…';
+      bulut.oyYaz(i, { ad, konsept: k.id, mesaj, zaman: Date.now() }).then(() => {
+        localStorage.setItem('misafir-cevap-' + i, JSON.stringify({ ...cevap, gonderildi: true }));
+        toast(`Oyun ${b.dataset.h} tarafına iletildi 🎉`); ciz();
+      }).catch(() => {
+        b.disabled = false; b.textContent = 'Seçimimi gönder 🚀';
+        yedekCevap(b, i, ad, k, mesaj, cevap);
+      });
       break;
     }
+    case 'davet-tekrar': delete bulutDavetleri[b.dataset.id]; ciz(); break;
     case 'sifirla':
-      if (confirm('Bu davetin tüm listesi ve oyları silinsin mi?')) { durum = { etkinlik: null, gorevler: [], oylar: [] }; kaydet(); location.hash = ''; ciz(); }
+      if (confirm('Bu davetin tüm listesi ve oyları silinsin mi?')) {
+        if (durum.etkinlik?.bulut) bulut.davetSil(durum.etkinlik.id).catch(() => {});
+        durum = { etkinlik: null, gorevler: [], oylar: [] }; kaydet(); location.hash = ''; ciz();
+      }
       break;
   }
 });
+
+/* Bulut yoksa (eski davetler, bağlantı sorunu) oy, ev sahibine mesajla giden bir linkle iletilir */
+function yedekCevap(b, i, ad, k, mesaj, cevap) {
+  const kod = kodla(mesaj ? [i, ad, sira(k.id), mesaj] : [i, ad, sira(k.id)]);
+  localStorage.setItem('misafir-cevap-' + i, JSON.stringify(cevap));
+  const url = `${temelAdres()}#cevap=${kod}`;
+  const metin = `Merhaba ${b.dataset.h}! Ben ${ad}, oyum ${k.emo} ${k.ad} 🎉${mesaj ? ` — ${mesaj}` : ''}\nOyumu kaydetmek için dokun:`;
+  if (navigator.share) paylas('Konsept seçimim', metin, url);
+  else whatsapp(`${metin} ${url}`);
+}
 
 document.addEventListener('submit', e => {
   if (e.target.id !== 'form-gorev') return;
@@ -735,10 +812,12 @@ document.addEventListener('submit', e => {
 });
 
 window.addEventListener('hashchange', ciz);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { zamanlayici(); if (['ana', 'liste'].includes(sayfa())) ciz(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { zamanlayici(); oylariGuncelle(); if (['ana', 'liste'].includes(sayfa())) ciz(); if (location.hash.startsWith('#d=')) ciz(); } });
 
 /* ---------- Başlat ---------- */
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 ciz();
 zamanlayici();
 setInterval(zamanlayici, 15000);
+if (durum.etkinlik && !durum.etkinlik.bulut) davetiBuluta(); else oylariGuncelle();
+setInterval(oylariGuncelle, 20000);

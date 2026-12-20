@@ -14,9 +14,17 @@ Misafir ağırlarken yapılacakları zamanında hatırlatan, misafirlere de gelm
 - "Gelmeden önce" ve "Geldiklerinde" yapılacaklar listesi; görev eklenip silinebilir.
 - Her görevin saati gelince bildirim. Misafirler gelince "Misafirler geldi!" düğmesi sonraki saatleri gerçek gelişe göre kaydırır.
 - Telefon kilitliyken de kesin hatırlatma için görevler takvime (.ics) aktarılabilir.
-- Misafirler davet linkini açıp konsepte oy verir; seçimleri ev sahibine bir cevap linkiyle döner.
+- Misafirler davet linkini açıp konsepte oy verir; oy ev sahibinin uygulamasına kendiliğinden düşer ve bildirim gelir.
+- Ev sahibi konsepti seçince misafirler davetiyede görür.
 
-Veriler yalnızca kullanıldığı telefonda saklanır; sunucu yoktur.
+Yapılacaklar listesi ve hatırlatmalar yalnızca ev sahibinin telefonunda durur. Davet bilgileri (ad, tarih, not, konseptler) ve oylar (misafir adı, seçimi, notu) Firebase'te saklanır; şifre, telefon ya da e-posta tutulmaz.
+
+## Firebase
+
+- Proje: `misafir-var`. Bağlantı bilgileri `bulut.js` dosyasının başında; bunlar gizli değildir.
+- Her cihaz şifresiz (anonim) bir kimlik alır. Daveti sadece oluşturan cihaz değiştirip silebilir, oyları sadece ev sahibi görür, her misafir sadece kendi oyunu yazar.
+- Güvenlik kuralları `firestore.rules` dosyasında. Değiştirilirse Firebase'te **Firestore → Rules** bölümüne yapıştırılıp **Publish** edilmelidir.
+- Bulut kullanılamazsa uygulama eski yönteme döner: misafirin oyu ev sahibine mesajla giden bir linkle iletilir.
 
 ## Dosyalar
 
@@ -25,10 +33,12 @@ Veriler yalnızca kullanıldığı telefonda saklanır; sunucu yoktur.
 | `index.html` | Uygulamanın iskeleti |
 | `app.css` | Tasarım; renkler ve yazı tipleri dosyanın başındaki `:root` içinde |
 | `app.js` | Tüm davranış; konseptler ve hazır görev listesi dosyanın başında |
+| `bulut.js` | Firebase bağlantısı (davetler ve oylar) |
+| `firestore.rules` | Firebase güvenlik kuralları |
 | `sw.js` | Çevrimdışı çalışma ve bildirime dokununca uygulamayı açma |
 | `manifest.webmanifest`, ikonlar | Telefona uygulama olarak yüklenmesi için |
 
-Kod değiştiğinde `sw.js` içindeki `CACHE` adındaki sürüm numarasını bir artır; böylece telefona yüklenmiş uygulamalar yeni sürümü alır.
+Uygulama internet varken her açılışta en yeni sürümü yükler; internet yoksa son kayıtlı kopyayla açılır. Kod değiştiğinde `sw.js` içindeki `CACHE` sürüm numarasını da bir artır.
 
 ## Yerelde deneme
 
@@ -41,4 +51,4 @@ Sonra `http://localhost:8000` adresini aç.
 ## Bilinen sınırlar
 
 - Tarayıcılar, uygulama tamamen kapalıyken zamanlı bildirim göndermeye izin vermiyor; uygulama açıkken ya da arka plandayken bildirim gelir.
-- Oylar kendiliğinden gelmez; misafirin gönderdiği cevap linkine dokunmak gerekir.
+- iPhone, linkleri ana ekrana eklenmiş uygulamada değil Safari'de açar. Misafir oyunu Safari'den de verebilir; daveti uygulamasında görmek isterse "Daveti kopyala" ile uygulamaya taşır.

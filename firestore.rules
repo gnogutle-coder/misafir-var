@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function girisli() {
+      return request.auth != null;
+    }
+
+    function davetGecerli(d) {
+      return d.keys().hasOnly(['sahip', 'baslik', 'evSahibi', 'tarih', 'not', 'konseptler', 'secilen', 'guncelleme'])
+        && d.baslik is string && d.baslik.size() > 0 && d.baslik.size() <= 80
+        && d.evSahibi is string && d.evSahibi.size() <= 40
+        && d.tarih is string && d.tarih.size() <= 30
+        && d.not is string && d.not.size() <= 300
+        && d.konseptler is list && d.konseptler.size() <= 12
+        && d.secilen is string && d.secilen.size() <= 20
+        && d.guncelleme is int;
+    }
+
+    function oyGecerli(o) {
+      return o.keys().hasOnly(['ad', 'konsept', 'mesaj', 'zaman'])
+        && o.ad is string && o.ad.size() > 0 && o.ad.size() <= 40
+        && o.konsept is string && o.konsept.size() <= 20
+        && o.mesaj is string && o.mesaj.size() <= 200
+        && o.zaman is int;
+    }
+
+    match /davetler/{davetId} {
+      function sahibi() {
+        return girisli()
+          && get(/databases/$(database)/documents/davetler/$(davetId)).data.sahip == request.auth.uid;
+      }
+
+      // Linki bilen daveti görebilir; davetler toplu halde listelenemez
+      allow get: if true;
+      allow list: if false;
+
+      // Daveti sadece oluşturan cihaz değiştirip silebilir
+      allow create: if girisli()
+        && request.resource.data.sahip == request.auth.uid
+        && davetGecerli(request.resource.data);
+      allow update: if girisli()
+        && resource.data.sahip == request.auth.uid
+        && request.resource.data.sahip == resource.data.sahip
+        && davetGecerli(request.resource.data);
+      allow delete: if girisli() && resource.data.sahip == request.auth.uid;
+
+      // Her misafirin tek oyu: sadece kendisi yazar; oyları sadece ev sahibi listeler
+      match /oylar/{kisi} {
+        allow get: if girisli() && (request.auth.uid == kisi || sahibi());
+        allow list: if sahibi();
+        allow create, update: if girisli()
+          && request.auth.uid == kisi
+          && exists(/databases/$(database)/documents/davetler/$(davetId))
+          && oyGecerli(request.resource.data);
+        allow delete: if girisli() && (request.auth.uid == kisi || sahibi());
+      }
+    }
+  }
+}
