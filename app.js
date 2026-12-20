@@ -54,7 +54,7 @@ const TEMEL_GOREVLER = [
 ];
 
 /* ---------- Durum ---------- */
-const SURUM = 10;
+const SURUM = 11;
 /* Birden fazla etkinlik tutulur; `durum` o an açık olan etkinliği gösterir */
 const ESKI_ANAHTAR = 'misafir-var-v1';
 const ANAHTAR = 'misafir-var-v2';
@@ -216,7 +216,7 @@ function takvimeEkle() {
 }
 
 /* ---------- Davet ve cevap linkleri ---------- */
-const temelAdres = () => location.href.split('#')[0];
+const temelAdres = () => eskiAdres() ? YENI_ADRES : location.href.split('#')[0];
 function davetVerisi() {
   const e = durum.etkinlik;
   return { i: e.id, t: e.baslik, h: e.evSahibi, d: e.tarih, n: e.not, k: e.konseptler };
@@ -250,16 +250,50 @@ function davetSakla(d, kod) {
   localStorage.setItem(DAVETLER, JSON.stringify(liste.slice(0, 20)));
 }
 function linkAc(metin) {
-  const m = String(metin || '').match(/#(davet|cevap|d)=([A-Za-z0-9_-]+)/);
+  const m = String(metin || '').match(/#(davet|cevap|d|tasi)=([A-Za-z0-9_-]+)/);
   if (!m) { toast('Bunda bir davet ya da cevap linki bulamadım 🤔'); return; }
+  if (m[1] === 'tasi') { tasiIsle(m[2]); ciz(); return; }
   location.hash = `${m[1]}=${m[2]}`;
 }
+/* ---------- Yeni adrese taşınma (misafirvar.com) ---------- */
+const YENI_ADRES = 'https://misafirvar.com/';
+const eskiAdres = () => location.hostname.endsWith('github.io');
+function tasimaLinki() {
+  let oturum = null; try { oturum = JSON.parse(localStorage.getItem('misafir-oturum')); } catch {}
+  return YENI_ADRES + '#tasi=' + kodla({ k: kayit, d: gelenDavetler(), o: oturum });
+}
+function tasiIsle(kod) {
+  const v = coz(kod);
+  if (!v || !v.k || !Array.isArray(v.k.liste)) { toast('Taşıma kodu okunamadı 🤔'); return; }
+  const benimBulut = kayit.liste.some(x => x.etkinlik.bulut);
+  v.k.liste.forEach(x => { if (x?.etkinlik?.id && !etkinlikBul(x.etkinlik.id)) kayit.liste.push(x); });
+  if (!kayit.aktif) kayit.aktif = v.k.aktif;
+  localStorage.setItem(ANAHTAR, JSON.stringify(kayit));
+  const davetler = gelenDavetler(); (v.d || []).forEach(x => { if (!davetler.some(y => y.i === x.i)) davetler.push(x); });
+  localStorage.setItem(DAVETLER, JSON.stringify(davetler.slice(0, 20)));
+  if (v.o?.yenile && !benimBulut) localStorage.setItem('misafir-oturum', JSON.stringify(v.o));
+  durum = etkinlikBul(kayit.aktif) || kayit.liste[0] || bosEtkinlik();
+  toast(`Taşındı! ${v.k.liste.length} davetin burada 🎉`);
+  history.replaceState(null, '', '#' + (durum.etkinlik ? 'etkinlikler' : 'giris'));
+}
+const tasinmaKarti = () => !eskiAdres() || (!kayit.liste.length && !gelenDavetler().length) ? '' : `<div class="kart renkli tasin">
+  <h3>🏡 Yeni adresimiz: misafirvar.com</h3>
+  <p>Uygulama yeni adrese taşındı. Davetlerini, listelerini ve oylarını tek dokunuşla yanına al:</p>
+  ${iphone() ? `<ol class="adimlar">
+    <li>Aşağıdaki düğmeye bas, taşıma kodun kopyalansın.</li>
+    <li>Safari'de <b>misafirvar.com</b>'u aç, <b>Paylaş → Ana Ekrana Ekle</b>.</li>
+    <li>Yeni uygulamayı aç, yeşil <b>“Davetimi ekle”</b> düğmesine bas.</li></ol>
+    <button class="btn tam" data-eylem="tasi-kopyala">📋 Taşıma kodunu kopyala</button>`
+  : `<a class="btn tam" href="${tasimaLinki()}" target="_blank" rel="noopener">🚚 Davetlerimi taşı ve geç</a>
+    <p class="soluk" style="margin-top:10px">Açılan sayfada ⋮ menüsünden <b>Uygulamayı yükle</b>'ye bas. Sonra bu eski uygulamayı silebilirsin.</p>`}
+</div>`;
+
 async function panodanAc() {
   try { linkAc(await navigator.clipboard.readText()); }
   catch { toast('Panoya erişilemedi. Linki kutuya yapıştırıp “Aç”a bas.'); $('#yapistir')?.focus(); }
 }
 const ekleSeridi = () => !uygulamada() ? '' : (!durum.etkinlik && !gelenDavetler().length)
-  ? `<div class="kart renkli hosgeldin"><h3>💌 Davet linkiyle mi geldin?</h3><p>Davet sayfasında kopyaladığın daveti buraya ekle, burada hep elinin altında olsun.</p><button class="btn tam" data-eylem="pano">📋 Davetimi ekle</button></div>`
+  ? `<div class="kart renkli hosgeldin"><h3>💌 Davet linkiyle mi geldin?</h3><p>Kopyaladığın daveti ya da eski uygulamadan aldığın taşıma kodunu buraya ekle.</p><button class="btn tam" data-eylem="pano">📋 Davetimi ekle</button></div>`
   : `<button class="serit" data-eylem="pano">📋 Kopyaladığın davet ya da oy linkini ekle</button>`;
 
 /* ---------- Uygulamayı yükleme ---------- */
@@ -419,6 +453,7 @@ function sayfa() {
   const h = location.hash.slice(1);
   if (h.startsWith('davet=') || h.startsWith('d=')) return 'davet';
   if (h.startsWith('cevap=')) return 'cevap';
+  if (h.startsWith('tasi=')) { tasiIsle(h.slice(5)); return sayfa(); }
   if (!durum.etkinlik) {
     if (h === 'yeni') return 'yeni';
     if (!kayit.liste.length) return 'giris';
@@ -432,6 +467,7 @@ const ust = (sag = '') => `<header class="ust"><div class="logo"><i>🎈</i>Misa
 function sGiris() {
   return `<section class="giris gir">
     ${ust()}
+    ${tasinmaKarti()}
     ${ekleSeridi()}
     <p class="ust-yazi">Ev sahibinin en iyi arkadaşı</p>
     <h1 class="dev">Kapı çalmadan <span class="vurgulu">her şey</span> hazır.</h1>
@@ -500,6 +536,7 @@ function sAna() {
 
   return `<section class="gir">
     ${ust(`<a class="etiket acik" href="#etkinlikler">🎉 Etkinliklerim${kayit.liste.length > 1 ? ` (${kayit.liste.length})` : ''} ▾</a>`)}
+    ${tasinmaKarti()}
     ${ekleSeridi()}
     ${sayacKart}
     ${izinYok ? `<div class="kart lila uyari"><span class="emo">🔔</span><div style="flex:1"><p><b>Hatırlatmaları aç</b><br>Her adımın zamanı geldiğinde haber verelim.</p></div><button class="btn kucuk" data-eylem="izin">Aç</button></div>` : ''}
@@ -542,6 +579,7 @@ function sEtkinlikler() {
   const gecmis = sirali.filter(x => new Date(x.etkinlik.tarih).getTime() <= simdi - gun).reverse();
   return `<section class="gir">
     ${ust('<a class="btn beyaz kucuk" href="#ana">Kapat</a>')}
+    ${tasinmaKarti()}
     <h2 style="margin-bottom:16px">Etkinliklerim 🎉</h2>
     ${gelecek.map(kart).join('') || '<div class="kart bos"><b>📭</b>Yaklaşan etkinlik yok.</div>'}
     <button class="btn pembe tam" style="margin:6px 0 8px" data-eylem="yeni-etkinlik">＋ Yeni davet oluştur</button>
@@ -830,6 +868,7 @@ document.addEventListener('click', e => {
     case 'kopyala': kopyala(davetLinki()); break;
     case 'link-ac': linkAc($('#yapistir').value); break;
     case 'pano': panodanAc(); break;
+    case 'tasi-kopyala': navigator.clipboard.writeText(tasimaLinki()).then(() => toast('Kopyalandı ✅ Şimdi Safari’de misafirvar.com’u aç'), () => toast('Kopyalanamadı, tekrar dene')); break;
     case 'yukle-android':
       if (yuklemeIstegi) { yuklemeIstegi.prompt(); yuklemeIstegi.userChoice.finally(() => { yuklemeIstegi = null; ciz(); }); }
       break;
