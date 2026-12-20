@@ -54,17 +54,36 @@ const TEMEL_GOREVLER = [
 ];
 
 /* ---------- Durum ---------- */
-const SURUM = 9;
-const ANAHTAR = 'misafir-var-v1';
-let durum = yukle();
+const SURUM = 10;
+/* Birden fazla etkinlik tutulur; `durum` o an açık olan etkinliği gösterir */
+const ESKI_ANAHTAR = 'misafir-var-v1';
+const ANAHTAR = 'misafir-var-v2';
+const bosEtkinlik = () => ({ etkinlik: null, gorevler: [], oylar: [] });
+let kayit = kayitYukle();
+let durum = kayit.liste.find(x => x.etkinlik.id === kayit.aktif) || kayit.liste[0] || bosEtkinlik();
 let sekme = 'once';
 let sayacZamani = null;
 
-function yukle() {
-  try { return JSON.parse(localStorage.getItem(ANAHTAR)) || { etkinlik: null, gorevler: [], oylar: [] }; }
-  catch { return { etkinlik: null, gorevler: [], oylar: [] }; }
+function kayitYukle() {
+  try {
+    const k = JSON.parse(localStorage.getItem(ANAHTAR));
+    if (k && Array.isArray(k.liste)) return k;
+    const eski = JSON.parse(localStorage.getItem(ESKI_ANAHTAR)); // tek etkinlikli eski sürümden taşı
+    return eski?.etkinlik ? { liste: [eski], aktif: eski.etkinlik.id } : { liste: [], aktif: null };
+  } catch { return { liste: [], aktif: null }; }
 }
-function kaydet() { localStorage.setItem(ANAHTAR, JSON.stringify(durum)); }
+function kaydet() {
+  if (durum.etkinlik && !kayit.liste.includes(durum)) kayit.liste.push(durum);
+  if (durum.etkinlik) kayit.aktif = durum.etkinlik.id;
+  localStorage.setItem(ANAHTAR, JSON.stringify(kayit));
+}
+function etkinligeGec(x) { durum = x || kayit.liste[0] || bosEtkinlik(); kayit.aktif = durum.etkinlik?.id || null; localStorage.setItem(ANAHTAR, JSON.stringify(kayit)); }
+const etkinlikBul = id => kayit.liste.find(x => x.etkinlik.id === id);
+/* Bir işi her etkinlik için, o etkinlik açıkmış gibi çalıştır */
+function herEtkinlikte(fn) {
+  const onceki = durum;
+  for (const x of kayit.liste) { durum = x; try { fn(x); } finally { durum = onceki; } }
+}
 
 /* ---------- Yardımcılar ---------- */
 const $ = s => document.querySelector(s);
@@ -157,18 +176,19 @@ async function bildirimIzni() {
 }
 
 function zamanlayici() {
-  if (!durum.etkinlik) return;
-  const simdi = Date.now();
+  const simdi = Date.now(), cok = kayit.liste.length > 1;
   let degisti = false;
-  for (const g of durum.gorevler) {
-    if (g.bitti || g.bildirildi) continue;
-    const z = zamani(g);
-    if (z <= simdi) {
-      g.bildirildi = true; degisti = true;
-      if (simdi - z < 6 * 60 * DK) bildir(g.asama === 'once' ? '⏰ Hazırlık zamanı' : '🎉 Misafirler burada', g.ad);
+  herEtkinlikte(x => {
+    for (const g of x.gorevler) {
+      if (g.bitti || g.bildirildi) continue;
+      const z = zamani(g);
+      if (z <= simdi) {
+        g.bildirildi = true; degisti = true;
+        if (simdi - z < 6 * 60 * DK) bildir((g.asama === 'once' ? '⏰ Hazırlık zamanı' : '🎉 Misafirler burada') + (cok ? ' · ' + x.etkinlik.baslik : ''), g.ad);
+      }
     }
-  }
-  if (degisti) { kaydet(); if (['ana', 'liste'].includes(sayfa())) ciz(); }
+  });
+  if (degisti) { kaydet(); if (['ana', 'liste', 'etkinlikler'].includes(sayfa())) ciz(); }
 }
 
 /* Geçmişte kalmış görevler için toplu bildirim gelmesin */
@@ -281,7 +301,7 @@ function yapistirKarti(baslik, aciklama) {
 }
 function gelenDavetlerHtml() {
   const sinir = Date.now() - 2 * 864e5;
-  const liste = gelenDavetler().filter(x => x.d > sinir && x.i !== durum.etkinlik?.id).sort((a, b) => a.d - b.d);
+  const liste = gelenDavetler().filter(x => x.d > sinir && !etkinlikBul(x.i)).sort((a, b) => a.d - b.d);
   if (!liste.length) return '';
   return `<h3 style="margin:24px 4px 12px">💌 Davet edildiğin etkinlikler</h3>` + liste.map(x => {
     const oy = JSON.parse(localStorage.getItem('misafir-cevap-' + x.i) || 'null'), k = oy && konsept(oy.k);
@@ -293,35 +313,39 @@ function gelenDavetlerHtml() {
 const davetLinki = () => durum.etkinlik.bulut ? `${temelAdres()}#d=${durum.etkinlik.id}` : `${temelAdres()}#davet=${davetKodu()}`;
 
 /* ---------- Bulut eşitleme ---------- */
-async function davetiBuluta() {
-  const e = durum.etkinlik;
+async function davetiBuluta(x = durum) {
+  const e = x.etkinlik;
   if (!e) return;
   try {
     await bulut.davetYaz(e.id, { baslik: e.baslik, evSahibi: e.evSahibi || '', tarih: e.tarih, not: e.not || '', konseptler: e.konseptler, secilen: e.secilen || '', guncelleme: Date.now() });
-    if (!e.bulut) { e.bulut = true; kaydet(); if (sayfa() === 'konsept') ciz(); }
+    if (!e.bulut) { e.bulut = true; kaydet(); if (x === durum && sayfa() === 'konsept') ciz(); }
     oylariGuncelle();
   } catch (h) { console.warn('Davet buluta yazılamadı', h); }
 }
 
 let oyCekiliyor = false;
 async function oylariGuncelle() {
-  const e = durum.etkinlik;
-  if (!e?.bulut || oyCekiliyor || document.hidden) return;
+  if (oyCekiliyor || document.hidden) return;
   oyCekiliyor = true;
+  try { for (const x of kayit.liste.filter(x => x.etkinlik.bulut)) await oylariCek(x); }
+  finally { oyCekiliyor = false; }
+}
+async function oylariCek(x) {
+  const e = x.etkinlik;
   try {
     const gelen = await bulut.oylariOku(e.id);
-    if (durum.etkinlik !== e) return;
-    const eski = new Map(durum.oylar.filter(o => o.uid).map(o => [o.uid, o]));
-    const yeniler = gelen.filter(o => { const x = eski.get(o.uid); return !x || x.zaman !== o.zaman; });
+    if (!kayit.liste.includes(x)) return;
+    const eski = new Map(x.oylar.filter(o => o.uid).map(o => [o.uid, o]));
+    const yeniler = gelen.filter(o => { const y = eski.get(o.uid); return !y || y.zaman !== o.zaman; });
     const adlar = new Set(gelen.map(o => o.ad.toLocaleLowerCase('tr')));
-    durum.oylar = [...durum.oylar.filter(o => !o.uid && !adlar.has(o.ad.toLocaleLowerCase('tr'))), ...gelen];
+    x.oylar = [...x.oylar.filter(o => !o.uid && !adlar.has(o.ad.toLocaleLowerCase('tr'))), ...gelen];
     if (yeniler.length || eski.size !== gelen.length) {
-      kaydet();
-      if (['ana', 'konsept'].includes(sayfa())) ciz();
-      yeniler.forEach(o => { const k = konsept(o.konsept); bildir('🗳️ Yeni oy', `${o.ad}: ${k ? k.emo + ' ' + k.ad : ''}${o.mesaj ? ' · ' + o.mesaj : ''}`); });
+      localStorage.setItem(ANAHTAR, JSON.stringify(kayit));
+      if (['ana', 'konsept', 'etkinlikler'].includes(sayfa())) ciz();
+      const ek = kayit.liste.length > 1 ? ' · ' + e.baslik : '';
+      yeniler.forEach(o => { const k = konsept(o.konsept); bildir('🗳️ Yeni oy' + ek, `${o.ad}: ${k ? k.emo + ' ' + k.ad : ''}${o.mesaj ? ' · ' + o.mesaj : ''}`); });
     }
   } catch (h) { console.warn('Oylar alınamadı', h); }
-  finally { oyCekiliyor = false; }
 }
 async function paylas(baslik, metin, url) {
   if (navigator.share) {
@@ -395,8 +419,12 @@ function sayfa() {
   const h = location.hash.slice(1);
   if (h.startsWith('davet=') || h.startsWith('d=')) return 'davet';
   if (h.startsWith('cevap=')) return 'cevap';
-  if (!durum.etkinlik) return h === 'yeni' ? 'yeni' : 'giris';
-  return ['ana', 'liste', 'konsept', 'ayar', 'yeni', 'onizle'].includes(h) ? h : 'ana';
+  if (!durum.etkinlik) {
+    if (h === 'yeni') return 'yeni';
+    if (!kayit.liste.length) return 'giris';
+    etkinligeGec(kayit.liste[0]);
+  }
+  return ['ana', 'liste', 'konsept', 'ayar', 'yeni', 'onizle', 'etkinlikler'].includes(h) ? h : 'ana';
 }
 
 const ust = (sag = '') => `<header class="ust"><div class="logo"><i>🎈</i>Misafir Var!</div>${sag}</header>`;
@@ -426,7 +454,7 @@ function sYeni() {
   const secili = e.konseptler || ['disko', 'film', 'akdeniz'];
   const yarin = new Date(Date.now() + 864e5); const vars = yarin.toISOString().slice(0, 10);
   return `<section class="gir">
-    ${ust(durum.etkinlik ? '<a class="btn beyaz kucuk" href="#ayar">Vazgeç</a>' : '<a class="btn beyaz kucuk" href="#">Geri</a>')}
+    ${ust(durum.etkinlik ? '<a class="btn beyaz kucuk" href="#ayar">Vazgeç</a>' : '<button class="btn beyaz kucuk" data-eylem="yeni-vazgec">Vazgeç</button>')}
     <p class="ust-yazi">${durum.etkinlik ? 'Daveti düzenle' : 'Adım 1 / 2'}</p>
     <h2 style="margin:6px 0 18px">Ne kutluyoruz? 🥳</h2>
     <form id="form-etkinlik" class="kart">
@@ -471,7 +499,7 @@ function sAna() {
       </div>`;
 
   return `<section class="gir">
-    ${ust(e.evSahibi ? `<span class="etiket acik">👋 ${kac(e.evSahibi)}</span>` : '')}
+    ${ust(`<a class="etiket acik" href="#etkinlikler">🎉 Etkinliklerim${kayit.liste.length > 1 ? ` (${kayit.liste.length})` : ''} ▾</a>`)}
     ${ekleSeridi()}
     ${sayacKart}
     ${izinYok ? `<div class="kart lila uyari"><span class="emo">🔔</span><div style="flex:1"><p><b>Hatırlatmaları aç</b><br>Her adımın zamanı geldiğinde haber verelim.</p></div><button class="btn kucuk" data-eylem="izin">Aç</button></div>` : ''}
@@ -493,6 +521,31 @@ function sAna() {
              <p style="opacity:.85;margin-bottom:14px">Davet linkini gönder, misafirlerin gelmeden konsepti seçsin.</p>
              <div class="btn-sira"><button class="btn limon kucuk" data-eylem="davet-paylas">💌 Daveti paylaş</button><a class="btn beyaz kucuk" href="#konsept">Oyları gör</a></div>`}
     </div>
+    ${gelenDavetlerHtml()}
+  </section>`;
+}
+
+function sEtkinlikler() {
+  const simdi = Date.now(), gun = 864e5;
+  const kart = x => {
+    const e = x.etkinlik, z = new Date(e.tarih).getTime(), k = konsept(e.secilen);
+    const biten = x.gorevler.filter(g => g.bitti).length, yuzde = x.gorevler.length ? Math.round(biten / x.gorevler.length * 100) : 0;
+    return `<button class="kart etkinlik-kart ${x === durum ? 'aktif' : ''}" data-eylem="etkinlik-sec" data-id="${kac(e.id)}">
+      <div class="halka kucuk" style="--p:${yuzde}"><span>%${yuzde}</span></div>
+      <div style="flex:1;min-width:0;text-align:left"><b>${kac(e.baslik)}</b>
+        <p class="soluk" style="font-size:13.5px;margin-top:3px">${kisaTarih(z)} · ${z > simdi ? kalanYaz(z) : 'geçti'}</p>
+        <p style="font-size:13px;margin-top:6px">${k ? `${k.emo} ${k.ad}` : `🗳️ ${x.oylar.length} oy`}</p></div>
+      ${x === durum ? '<span class="etiket">Açık</span>' : '<span class="ok">›</span>'}</button>`;
+  };
+  const sirali = [...kayit.liste].sort((a, b) => new Date(a.etkinlik.tarih) - new Date(b.etkinlik.tarih));
+  const gelecek = sirali.filter(x => new Date(x.etkinlik.tarih).getTime() > simdi - gun);
+  const gecmis = sirali.filter(x => new Date(x.etkinlik.tarih).getTime() <= simdi - gun).reverse();
+  return `<section class="gir">
+    ${ust('<a class="btn beyaz kucuk" href="#ana">Kapat</a>')}
+    <h2 style="margin-bottom:16px">Etkinliklerim 🎉</h2>
+    ${gelecek.map(kart).join('') || '<div class="kart bos"><b>📭</b>Yaklaşan etkinlik yok.</div>'}
+    <button class="btn pembe tam" style="margin:6px 0 8px" data-eylem="yeni-etkinlik">＋ Yeni davet oluştur</button>
+    ${gecmis.length ? `<h3 style="margin:24px 4px 12px">Geçmiş</h3>${gecmis.map(kart).join('')}` : ''}
     ${gelenDavetlerHtml()}
   </section>`;
 }
@@ -608,9 +661,9 @@ function sAyar() {
       </div>
     </div>
     <div class="kart">
-      <h3 style="margin-bottom:6px">🧹 Yeni bir davete başla</h3>
-      <p class="soluk" style="font-size:14px;margin-bottom:12px">Bu davetin listesi ve oyları silinir.</p>
-      <button class="btn kucuk" style="background:#E0344B" data-eylem="sifirla">Her şeyi sil</button>
+      <h3 style="margin-bottom:6px">🗑️ Bu daveti sil</h3>
+      <p class="soluk" style="font-size:14px;margin-bottom:12px">“${kac(durum.etkinlik.baslik)}” davetinin listesi ve oyları silinir. Diğer davetlerin etkilenmez.</p>
+      <button class="btn kucuk" style="background:#E0344B" data-eylem="sifirla">Daveti sil</button>
     </div>
     <p class="soluk" style="text-align:center;font-size:13px">Yapılacaklar listen yalnızca bu telefonda durur. Davet bilgileri ve oylar misafirlerinle paylaşılmak için Firebase'te saklanır.<br>Sürüm ${SURUM}${durum.etkinlik.bulut ? ' · ☁️ Bulut bağlı' : ' · ☁️ Bulut bağlı değil'}</p>
   </section>`;
@@ -644,7 +697,7 @@ function sDavet(onizleme = false) {
   if (!d || !Array.isArray(d.k)) return `<section class="gir">${ust()}<div class="kart bos"><b>🤔</b>Bu davet linki bozuk görünüyor. Ev sahibinden linki tekrar iste.</div></section>`;
   const onceki = JSON.parse(localStorage.getItem('misafir-cevap-' + d.i) || 'null') || {};
   const tarih = new Date(d.d).getTime();
-  const kendi = onizleme || (durum.etkinlik && durum.etkinlik.id === d.i);
+  const kendi = onizleme || !!etkinlikBul(d.i);
   if (!kendi) davetSakla(d, h);
   return `<section class="gir" id="davet" data-i="${kac(d.i)}" data-onizleme="${kendi ? 1 : ''}">
     ${kendi ? `<div class="onizle-bar"><span>👀 ${onizleme ? 'Misafir görünümü' : 'Bu senin davetin'}</span><a class="btn kucuk" href="#konsept">✕ Kapat</a></div>` : ust('<a class="btn beyaz kucuk" href="#ana">🏠 Uygulama</a>')}
@@ -701,11 +754,12 @@ function sKopru(link, c) {
 function cevapIsle() {
   const link = location.href;
   const c = cevapCoz(coz(location.hash.slice(7)));
-  if (c && c.k && !uygulamada() && (!durum.etkinlik || durum.etkinlik.id !== c.i)) return sKopru(link, c);
+  const hedef = c && etkinlikBul(c.i);
+  if (c && c.k && !uygulamada() && !hedef) return sKopru(link, c);
   history.replaceState(null, '', temelAdres() + '#konsept');
   if (!c || !c.k) { toast('Bu cevap linki okunamadı 🤔'); return; }
-  if (!durum.etkinlik) { toast('Bu cihazda bir davet yok. Cevabı daveti oluşturduğun cihazda aç.'); return; }
-  if (c.i !== durum.etkinlik.id) { toast('Bu cevap başka bir davete ait.'); return; }
+  if (!hedef) { toast('Bu cevabın davetini bu telefonda bulamadım. Cevabı daveti oluşturduğun telefonda aç.'); return; }
+  etkinligeGec(hedef);
   const ad = (c.g || 'Misafir').trim();
   const varolan = durum.oylar.find(o => o.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'));
   if (varolan) Object.assign(varolan, { konsept: c.k, mesaj: c.m || '', zaman: Date.now() });
@@ -724,7 +778,7 @@ function ciz() {
     s = sayfa();
   }
   vurguRengi();
-  const sayfalar = { giris: sGiris, yeni: sYeni, ana: sAna, liste: sListe, konsept: sKonsept, ayar: sAyar, davet: () => sDavet(), onizle: () => sDavet(true) };
+  const sayfalar = { giris: sGiris, yeni: sYeni, ana: sAna, liste: sListe, konsept: sKonsept, ayar: sAyar, etkinlikler: sEtkinlikler, davet: () => sDavet(), onizle: () => sDavet(true) };
   if (s !== ciz.son) { window.scrollTo(0, 0); ciz.son = s; }
   $('#app').innerHTML = sayfalar[s]();
   const misafirModu = ['giris', 'yeni', 'davet', 'onizle'].includes(s);
@@ -816,11 +870,17 @@ document.addEventListener('click', e => {
       });
       break;
     }
+    case 'yeni-etkinlik': durum = bosEtkinlik(); location.hash = 'yeni'; ciz(); break;
+    case 'yeni-vazgec': etkinligeGec(etkinlikBul(kayit.aktif)); location.hash = kayit.liste.length ? 'etkinlikler' : ''; ciz(); break;
+    case 'etkinlik-sec': etkinligeGec(etkinlikBul(b.dataset.id)); location.hash = 'ana'; ciz(); break;
     case 'davet-tekrar': delete bulutDavetleri[b.dataset.id]; ciz(); break;
     case 'sifirla':
-      if (confirm('Bu davetin tüm listesi ve oyları silinsin mi?')) {
+      if (confirm(`“${durum.etkinlik.baslik}” daveti, listesi ve oyları silinsin mi?`)) {
         if (durum.etkinlik?.bulut) bulut.davetSil(durum.etkinlik.id).catch(() => {});
-        durum = { etkinlik: null, gorevler: [], oylar: [] }; kaydet(); location.hash = ''; ciz();
+        kayit.liste = kayit.liste.filter(x => x !== durum);
+        etkinligeGec(kayit.liste[0]);
+        toast('Davet silindi');
+        location.hash = kayit.liste.length ? 'etkinlikler' : ''; ciz();
       }
       break;
   }
@@ -867,5 +927,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 ciz();
 zamanlayici();
 setInterval(zamanlayici, 15000);
-if (durum.etkinlik && !durum.etkinlik.bulut) davetiBuluta(); else oylariGuncelle();
+kayit.liste.filter(x => !x.etkinlik.bulut).forEach(x => davetiBuluta(x));
+oylariGuncelle();
 setInterval(oylariGuncelle, 20000);

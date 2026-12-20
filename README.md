@@ -9,6 +9,9 @@ Misafir ağırlarken yapılacakları zamanında hatırlatan, misafirlere de gelm
 - **Android (Chrome):** Linki aç → sağ üstteki ⋮ menü → **Uygulamayı yükle** (ya da "Ana ekrana ekle").
 - **iPhone (Safari):** Linki Safari'de aç → alttaki **Paylaş** düğmesi → **Ana Ekrana Ekle**. Bildirimler iPhone'da yalnızca bu şekilde eklenince çalışır.
 
+
+**Birden fazla davet:** Ana sayfanın üstündeki **🎉 Etkinliklerim** düğmesinden yeni davet oluşturabilir, davetler arasında geçebilirsin. Her davetin kendi listesi, oyları ve hatırlatmaları var; Ayarlar'daki sil düğmesi yalnızca açık olan daveti siler.
+
 ## Ne yapar?
 
 - "Gelmeden önce" ve "Geldiklerinde" yapılacaklar listesi; görev eklenip silinebilir.
