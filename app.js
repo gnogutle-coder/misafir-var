@@ -34,27 +34,157 @@ const KONSEPTLER = [
 ];
 
 /* Herkes için temel hazırlık listesi (dk: gelişe göre dakika) */
-const TEMEL_GOREVLER = [
-  ['Menüyü belirle', -4320, 'once'],
-  ['Alışveriş listesini çıkar', -4320, 'once'],
-  ['Alışverişi yap', -1440, 'once'],
-  ['Evi topla, misafir banyosuna temiz havlu koy', -1440, 'once'],
-  ['Yemekleri hazırlamaya başla', -240, 'once'],
-  ['İçecekleri buzdolabına koy', -180, 'once'],
-  ['Masayı kur', -120, 'once'],
-  ['Müzik listesini aç', -60, 'once'],
-  ['Kendin hazırlan 💅', -60, 'once'],
-  ['Mumları yak, ışıkları ayarla, evi havalandır', -15, 'once'],
-  ['Kapıda karşıla, montları al', 0, 'gelince'],
-  ['Hoş geldin içeceği ikram et', 5, 'gelince'],
-  ['Atıştırmalıkları getir', 30, 'gelince'],
-  ['Ana yemeği servis et', 75, 'gelince'],
-  ['Tatlı ve çay / kahve', 150, 'gelince'],
-  ['Hep beraber bir fotoğraf çek 📸', 180, 'gelince'],
+/* ---------- Hazırlık listesi ---------- */
+const TURLER = [
+  { id: 'cay', emo: '🫖', ad: 'Çay daveti', aciklama: 'Öğleden sonra 2–3 saat, tuzlu ve tatlı ikram, bol çay.' },
+  { id: 'aperatif', emo: '🥂', ad: 'Aperatif (apéro, aperitivo)', aciklama: 'Akşam yemeğinden önce 1–2 saatlik içki ve atıştırmalık buluşması.' },
+  { id: 'aksam', emo: '🍽️', ad: 'Akşam yemeği', aciklama: 'Ana yemek, tatlı, sonra çay ya da kahve. 3–4 saat.' },
+  { id: 'kahvalti', emo: '🍳', ad: 'Kahvaltı', aciklama: 'Hafta sonu sabahı, uzun ve kalabalık sofra.' },
+  { id: 'brunch', emo: '🥞', ad: 'Brunch', aciklama: 'Hafta sonu öğlene doğru, kahvaltı ve öğle yemeği arası.' },
+  { id: 'potluck', emo: '🧺', ad: 'Herkesin bir şey getirdiği davet (potluck)', aciklama: '' },
+  { id: 'ziyaret', emo: '🍬', ad: 'Kısa ziyaret', aciklama: 'Hal hatır, bayram, yeni ev, geçmiş olsun: kolonya, şeker ya da lokum, çay veya kahve.' },
+  { id: 'yilbasi', emo: '🎄', ad: 'Noel ve yılbaşı daveti', aciklama: '' },
 ];
+const GECE_ACIKLAMA = 'Gece kalan misafir: bunlara ek olarak yatak, banyo ve kahvaltı.';
+const tur = id => TURLER.find(t => t.id === id);
+
+/* Her bölüm: varsayılan zaman (dk, gelişe göre) ve maddeler.
+   Madde: 'metin' ya da ['metin', dk, aşama]. { alt, tur, m } bir alt başlık; tur verilirse yalnız o misafirlik türlerinde çıkar. */
+const BOLUMLER = [
+  { id: 'plan', emo: '🗓️', ad: 'Plan', not: '1–2 hafta önce', asama: 'once', dk: -10080, m: [
+    'Tarih ve saati belirle; akşam yemeğinde misafirin geç yola çıkmayacağı bir saat seç.',
+    'Kişi sayısını belirle, birkaç kişi fazlasına hazırlan.',
+    'Misafirlik türünü seç.',
+    'Daveti gönder: tarih, başlangıç ve bitiş saati (ör. 19:00–23:00), adres, park bilgisi.',
+    'Cevap için son tarih koy; gelemeyecekler haber versin.',
+    'Eşlerin ve çocukların davetli olup olmadığını açıkça yaz.',
+    'Varsa kıyafet kuralını belirt.',
+    'Herkese alerji, diyet (vegan, laktozsuz, kuruyemiş alerjisi, helal, koşer), yemediği şey ve alkol durumunu sor.',
+    'Çocuk geliyor mu, yaşları kaç öğren. Yaşlı misafir için merdiven, alçak koltuk, sıcaklık düşün.',
+    'Bütçeyi belirle.',
+    'Menüye karar ver, alışveriş listesinden birkaç gün önce kesinleştir.',
+    'Tabak, çay bardağı, kahve fincanı, sandalye yeterli mi bak; eksikse ödünç al ya da al.',
+    'Komşulara önceden haber ver; çoğu yerde 22:00\'den sonra sessizlik saati var.',
+  ] },
+  { id: 'alisveris', emo: '🛒', ad: 'Alışveriş', not: '3–5 gün önce, tazeler 1 gün önce', asama: 'once', dk: -4320, m: [
+    { alt: 'Misafir dolabı', m: ['Şeker', 'Kolonya', 'Çerez', 'Terlik'] },
+    { alt: 'Yiyecek ve içecek', m: ['Menü malzemeleri', ['Ekmek', -1440], 'Su, maden suyu, meyve suyu, gazlı içecek', 'Alkolsüz içecek seçenekleri, alkollülerle aynı özenle', ['Meyve', -1440], 'Buz; alkol içilecekse rakı ya da şarap', 'Çocuklara ayrı atıştırmalık ve içecek'] },
+    { alt: 'Ev malzemesi', m: ['Kâğıt ve kumaş peçete, kâğıt havlu', 'Tuvalet kâğıdı, sıvı sabun, temiz el havlusu', 'Çöp poşeti, streç film, saklama kabı', 'Mum, çiçek ya da oda kokusu', 'Şarap açacağı, şarap kadehi, ayrı su bardağı', 'Bardak altlığı', 'Gerekirse yer kartı'] },
+  ] },
+  { id: 'ev', emo: '🏠', ad: 'Ev', not: '1–2 gün önce', asama: 'once', dk: -1440, m: [
+    ['Genel temizlik: salon, antre, tuvalet öncelikli.', -2880],
+    'Tuvalet: temiz havlu, sabun, yedek kâğıt, boş çöp kutusu.',
+    'Giriş: ayakkabı yeri, terlikler, montlar için askı ya da oda, şemsiyelik.',
+    ['Ayakkabı konusunu baştan belirle; Avrupa\'da çoğu misafir ayakkabıyla girer, çıkarılacaksa davette söyle.', -10080],
+    'Oturma yerini say.',
+    'Tabak, çatal, bıçak, kaşık, çay bardağı, fincan, su bardağı, servis tabaklarını say ve yıka.',
+    'Masa örtüsü ve peçeteyi hazırla, ütüle.',
+    'Çay tepsisi, şekerlik, kahve tepsisi ve kolonya hazır.',
+    'Wi-fi şifresini görünür bir yere koy.',
+    ['Evi havalandır.', -180],
+  ] },
+  { id: 'yemek', emo: '🍲', ad: 'Yemek ve ikram', asama: 'once', dk: -4320, m: [
+    ['Sıcak yemeklerin pişme sırasını saatiyle kâğıda yaz.', -1440],
+    'Yemekleri sırayla planla: başlangıç, ana yemek, tatlı.',
+    'Servis şeklini seç: masaya servis ya da açık büfe.',
+    'Porsiyonu kişi başına hesapla.',
+    ['Alerjen içeren yemeklerin yanına küçük not koy.', -120],
+    ['Gelişte bir karşılama içeceği.', -30],
+    { alt: 'Çay daveti', tur: ['cay'], dk: -240, m: ['2–3 tuzlu', '1–2 tatlı', 'Bol çay: demlik, bardak, şekerlik, limon', 'Meyve tabağı'] },
+    { alt: 'Akşam yemeği', tur: ['aksam', 'yilbasi'], dk: -240, m: ['Ana yemek', 'Vejetaryene en az bir doyurucu yemek', 'Tatlı', 'Sonra çay ya da Türk kahvesi ve meyve'] },
+    { alt: 'Kahvaltı', tur: ['kahvalti', 'brunch'], dk: -120, m: ['Yumurta', 'Sıcak bir şey', 'Ekmek', 'Bol çay, isteyene Türk kahvesi'] },
+    { alt: 'Kısa ziyaret ve bayram', tur: ['ziyaret'], dk: -240, m: ['Kolonya, şeker ya da lokum, çikolata', 'Çay ya da Türk kahvesi', 'Tatlı'] },
+  ] },
+  { id: 'son', emo: '⏱️', ad: 'Son 2 saat', asama: 'once', dk: -120, m: [
+    'Masayı ya da ikram masasını kur.',
+    'İçecekleri soğut, buzu hazırla.',
+    ['Çayı demle, kahve malzemelerini bir arada tut.', -30],
+    ['Sıcak yemekleri listedeki sırayla ocağa ya da fırına koy.', -90],
+    'Çöpü boşalt, mutfağı topla, bulaşık makinesini boşalt.',
+    ['Terlik ve kolonyayı kapının yanına koy.', -30],
+    ['Müzik ve ışığı ayarla.', -20],
+    ['Kendin hazırlan, en az 15 dakika önce hazır ol.', -60],
+  ] },
+  { id: 'gelince', emo: '🚪', ad: 'Misafir gelince', asama: 'gelince', dk: 0, m: [
+    'Getirilen tatlı çoğu evde ikramla açılır; getirilen şarabı o akşam açmak zorunlu değil.',
+    'Birbirini tanımayan misafirleri tanıştır.',
+    ['İlk ikram: çay ya da Türk kahvesi.', 5],
+    ['Kahvenin şekerini sor (sade, az, orta, şekerli).', 5],
+  ] },
+  { id: 'sofra', emo: '🪑', ad: 'Sofrada ve ziyaret boyunca', asama: 'gelince', dk: 15, m: [
+    ['Oturma düzeni planla.', -1440, 'once'],
+    ['Çocuklara bir köşe ya da oyuncak ayır.', -120, 'once'],
+    'Saat yerine sırayı izle: ilk ikram, yemek, tatlı, çay ya da kahve, meyve.',
+  ] },
+  { id: 'ugurlama', emo: '👋', ad: 'Uğurlama ve sonrası', asama: 'gelince', dk: 150, m: [
+    'Taksi ya da toplu taşıma bilgisini hazır tut.',
+    'Artan yemekten paket yap, özellikle yalnız yaşayanlara ve çocuklu ailelere.',
+    ['Artanları kaldır, bulaşığı yıka, çöpü çıkar.', 240],
+    ['Ertesi gün kısa bir teşekkür mesajı at.', 1440],
+    ['Tabakla yemek getirdilerse tabağı boş verme, kendi yaptığın bir şeyle doldur.', 1440],
+  ] },
+  { id: 'gece', emo: '🛏️', ad: 'Gece kalan misafir', gece: true, asama: 'once', dk: -1440, m: [
+    'Yatak ya da çekyat, temiz çarşaf, nevresim, yastık',
+    'Yedek battaniye',
+    'Her misafire bir büyük, bir küçük havlu',
+    'Yeni diş fırçası, şampuan, sabun, kâğıt mendil',
+    'Şarj aleti ve çoklu priz',
+    'Wi-fi şifresi',
+    'Dolapta yer ve boş askı',
+    'Odada ayna, küçük bir su şişesi',
+    'Kulak tıkacı',
+    'Kapı anahtarı ya da kapı kodu',
+    ['Banyo, mutfak ve ışık düğmelerinin yerini göster', 30, 'gelince'],
+    ['Kahvaltı saati ve ev kuralları', 30, 'gelince'],
+    'Sabah için kahvaltı malzemesi',
+    'Gece yola çıkmak yerine kalmayı teklif et, hazırlıklı ol.',
+  ] },
+  { id: 'bayram', emo: '🍬', ad: 'Bayram ziyareti', tur: ['ziyaret'], asama: 'once', dk: -1440, m: [
+    'Kolonya ve bol şeker ya da lokum',
+    'Tatlı',
+    'Çay ve Türk kahvesi',
+    'Kapıya gelen çocuklara şeker ya da çikolata',
+  ] },
+];
+const HABERSIZ = ['Çayı koy ya da kahve yap.', 'Misafir dolabından şeker, çerez ya da lokum çıkar.', 'Evde ne varsa sun. Önemli olan ikram etmek.'];
+const ILK_KEZ_NOTLAR = ['Her şeyi sen yapmak zorunda değilsin, tatlıyı hazır almak ayıp değil.', 'Denemediğin yemeği ilk kez misafire yapma.', 'Az çeşit, bol miktar her zaman daha iyi.', 'Misafir gelmeden mutfağı topla, gece sonu iş yarıya iner.', 'En önemlisi güler yüz ve sohbet.'];
+const bolum = id => BOLUMLER.find(b => b.id === id);
+
+/* Bir etkinliğin türüne göre hazır liste maddeleri (her birinin sabit bir anahtarı var) */
+function hazirMaddeler(e) {
+  const t = e.tur || 'aksam', cikti = [];
+  const uygun = turlar => !turlar || turlar.includes(t);
+  BOLUMLER.forEach(b => {
+    if (!uygun(b.tur) || (b.gece && !e.gece)) return;
+    const ekle = (madde, alt, dkVar, anahtar) => {
+      const [ad, dk = dkVar, asama = dk >= 0 && b.asama === 'gelince' ? 'gelince' : b.asama] = Array.isArray(madde) ? madde : [madde];
+      cikti.push({ anahtar, ad, dk, asama, bolum: b.id, alt: alt || null });
+    };
+    b.m.forEach((madde, i) => {
+      if (madde && madde.alt) { if (uygun(madde.tur)) madde.m.forEach((m2, j) => ekle(m2, madde.alt, madde.dk ?? b.dk, `${b.id}.${i}.${j}`)); }
+      else ekle(madde, null, b.dk, `${b.id}.${i}`);
+    });
+  });
+  return cikti;
+}
+/* Etkinliğin hazır listesini türüne göre eşitle: yapılmamış ve artık uymayanları çıkar, eksikleri ekle */
+function listeyiEsitle(x) {
+  const yeni = hazirMaddeler(x.etkinlik), anahtarlar = new Set(yeni.map(m => m.anahtar));
+  x.gorevler = x.gorevler.filter(g => !g.anahtar || g.bitti || anahtarlar.has(g.anahtar));
+  const var_ = new Set(x.gorevler.map(g => g.anahtar).filter(Boolean));
+  yeni.filter(m => !var_.has(m.anahtar)).forEach(m => {
+    const g = Object.assign(gorevYap(m.ad, m.dk, m.asama), { anahtar: m.anahtar, bolum: m.bolum, alt: m.alt });
+    x.gorevler.push(g);
+  });
+}
+const eskiListeMi = x => !x.gorevler.some(g => g.anahtar);
+
+/* Eski sürümlerin hazır görev adları (eski listeyi yenisiyle değiştirirken tanımak için) */
+const ESKI_TEMEL = ["Menüyü belirle", "Alışveriş listesini çıkar", "Alışverişi yap", "Evi topla, misafir banyosuna temiz havlu koy", "Yemekleri hazırlamaya başla", "İçecekleri buzdolabına koy", "Masayı kur", "Müzik listesini aç", "Kendin hazırlan 💅", "Mumları yak, ışıkları ayarla, evi havalandır", "Kapıda karşıla, montları al", "Hoş geldin içeceği ikram et", "Atıştırmalıkları getir", "Ana yemeği servis et", "Tatlı ve çay / kahve", "Hep beraber bir fotoğraf çek 📸"];
+
 
 /* ---------- Durum ---------- */
-const SURUM = 11;
+const SURUM = 12;
 /* Birden fazla etkinlik tutulur; `durum` o an açık olan etkinliği gösterir */
 const ESKI_ANAHTAR = 'misafir-var-v1';
 const ANAHTAR = 'misafir-var-v2';
@@ -176,7 +306,7 @@ async function bildirimIzni() {
 }
 
 function zamanlayici() {
-  const simdi = Date.now(), cok = kayit.liste.length > 1;
+  const simdi = Date.now(), cok = kayit.liste.length > 1, gruplar = {};
   let degisti = false;
   herEtkinlikte(x => {
     for (const g of x.gorevler) {
@@ -184,9 +314,14 @@ function zamanlayici() {
       const z = zamani(g);
       if (z <= simdi) {
         g.bildirildi = true; degisti = true;
-        if (simdi - z < 6 * 60 * DK) bildir((g.asama === 'once' ? '⏰ Hazırlık zamanı' : '🎉 Misafirler burada') + (cok ? ' · ' + x.etkinlik.baslik : ''), g.ad);
+        if (simdi - z < 6 * 60 * DK) (gruplar[g.bolum ? g.bolum + '|' + g.asama : g.id] ||= { x, g, adlar: [] }).adlar.push(g.ad);
       }
     }
+  });
+  Object.values(gruplar).forEach(({ x, g, adlar }) => {
+    const b = bolum(g.bolum), ek = cok ? ' · ' + x.etkinlik.baslik : '';
+    if (b && adlar.length > 1) bildir(`${b.emo} ${b.ad}: ${adlar.length} madde${ek}`, adlar.slice(0, 3).join(' · ') + (adlar.length > 3 ? ' …' : ''));
+    else bildir((g.asama === 'once' ? '⏰ Hazırlık zamanı' : '🎉 Misafirler burada') + ek, adlar[0]);
   });
   if (degisti) { kaydet(); if (['ana', 'liste', 'etkinlikler'].includes(sayfa())) ciz(); }
 }
@@ -202,11 +337,15 @@ function takvimeEkle() {
   const e = durum.etkinlik;
   const utc = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const satir = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Misafir Var//TR', 'CALSCALE:GREGORIAN'];
-  durum.gorevler.filter(g => !g.bitti && zamani(g) > Date.now()).forEach(g => {
-    const z = zamani(g);
+  const temiz = t => t.replace(/[,;\\]/g, ' ');
+  const kume = {};
+  durum.gorevler.filter(g => !g.bitti && zamani(g) > Date.now()).forEach(g => { (kume[(g.bolum || g.id) + '@' + zamani(g)] ||= []).push(g); });
+  Object.values(kume).forEach(gs => {
+    const g = gs[0], z = zamani(g), b = bolum(g.bolum);
+    const baslik = gs.length > 1 && b ? `${b.ad}: ${gs.length} madde` : g.ad;
     satir.push('BEGIN:VEVENT', `UID:${g.id}@misafir-var`, `DTSTAMP:${utc(Date.now())}`, `DTSTART:${utc(z)}`, `DTEND:${utc(z + 10 * DK)}`,
-      `SUMMARY:${g.ad.replace(/[,;]/g, ' ')}`, `DESCRIPTION:${e.baslik.replace(/[,;]/g, ' ')} - Misafir Var!`,
-      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${g.ad.replace(/[,;]/g, ' ')}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+      `SUMMARY:${temiz(baslik)}`, `DESCRIPTION:${temiz(gs.map(x => '- ' + x.ad).join('\\n'))}\\n${temiz(e.baslik)} - Misafir Var!`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${temiz(baslik)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
   });
   satir.push('END:VCALENDAR');
   const url = URL.createObjectURL(new Blob([satir.join('\r\n')], { type: 'text/calendar' }));
@@ -408,9 +547,11 @@ function etkinlikKaydet(form) {
   if (secilen.length < 2) return toast('Misafirlerin seçebilmesi için en az 2 konsept işaretle');
   const yeni = !durum.etkinlik;
   const e = durum.etkinlik || { id: uzunKimlik(), secilen: null, gelis: null };
-  Object.assign(e, { baslik: v.baslik.trim(), evSahibi: v.evSahibi.trim(), tarih: `${v.tarih}T${v.saat}`, kisi: +v.kisi || null, not: v.not.trim(), konseptler: secilen });
+  const turDegisti = !yeni && (e.tur !== v.tur || !!e.gece !== !!v.gece);
+  Object.assign(e, { baslik: v.baslik.trim(), evSahibi: v.evSahibi.trim(), tarih: `${v.tarih}T${v.saat}`, kisi: +v.kisi || null, not: v.not.trim(), konseptler: secilen, tur: v.tur || 'aksam', gece: !!v.gece });
   durum.etkinlik = e;
-  if (yeni) { durum.gorevler = TEMEL_GOREVLER.map(([a, d, s]) => gorevYap(a, d, s)); durum.oylar = []; }
+  if (yeni) { durum.gorevler = []; durum.oylar = []; listeyiEsitle(durum); }
+  else if (turDegisti && !eskiListeMi(durum)) listeyiEsitle(durum);
   if (e.secilen && !secilen.includes(e.secilen)) konseptUygula(null);
   gecmisleriSustur();
   kaydet();
@@ -453,6 +594,7 @@ function sayfa() {
   const h = location.hash.slice(1);
   if (h.startsWith('davet=') || h.startsWith('d=')) return 'davet';
   if (h.startsWith('cevap=')) return 'cevap';
+  if (h === 'habersiz') return 'habersiz';
   if (h.startsWith('tasi=')) { tasiIsle(h.slice(5)); return sayfa(); }
   if (!durum.etkinlik) {
     if (h === 'yeni') return 'yeni';
@@ -478,6 +620,7 @@ function sGiris() {
       <div><b>🗳️</b>Misafirler gelmeden konsepti seçsin</div>
     </div>
     <a class="btn pembe tam" href="#yeni">Yeni davet oluştur ✨</a>
+    ${habersizDugmesi}
     ${gelenDavetlerHtml()}
     <div style="height:18px"></div>
     ${yapistirKarti('📩 Sana bir davet mi geldi?', 'WhatsApp’ta gelen davet linkini kopyala, sonra aşağıdaki düğmeye bas. Davet bir kez açılınca burada listede kalır.')}
@@ -501,6 +644,11 @@ function sYeni() {
         <div class="alan"><label for="saat">Geliş saati</label><input id="saat" type="time" name="saat" value="${kac(saat || '19:30')}"></div>
       </div>
       <div class="alan"><label for="kisi">Kaç kişi geliyor?</label><input id="kisi" type="number" min="1" max="200" name="kisi" placeholder="6" value="${kac(e.kisi)}"></div>
+      <div class="alan"><label>Misafirlik türü</label>
+        <div class="turler">${TURLER.map(t => `<label class="tur-sec"><input type="radio" name="tur" value="${t.id}" ${(e.tur || 'aksam') === t.id ? 'checked' : ''}><span><b>${t.emo} ${t.ad}</b>${t.aciklama ? `<small>${t.aciklama}</small>` : ''}</span></label>`).join('')}</div>
+        <label class="tur-sec gece"><input type="checkbox" name="gece" value="1" ${e.gece ? 'checked' : ''}><span><b>🛏️ Gece kalan misafir var</b><small>${GECE_ACIKLAMA}</small></span></label>
+        <p class="soluk" style="font-size:13px;margin-top:6px">Hazırlık listen bu seçime göre oluşur.</p>
+      </div>
       <div class="alan"><label for="not">Misafirlere not <span class="soluk">(isteğe bağlı)</span></label><textarea id="not" name="not" maxlength="200" placeholder="Adres, park yeri, getirmeleri gereken bir şey…">${kac(e.not)}</textarea></div>
     </form>
     <p class="ust-yazi">${durum.etkinlik ? 'Konseptler' : 'Adım 2 / 2'}</p>
@@ -562,6 +710,16 @@ function sAna() {
   </section>`;
 }
 
+function sHabersiz() {
+  return `<section class="gir">
+    ${ust(`<a class="btn beyaz kucuk" href="#${durum.etkinlik ? 'etkinlikler' : 'giris'}">Kapat</a>`)}
+    <p class="ust-yazi">Kapı çaldı, kimse haber vermemişti</p>
+    <h2 style="margin:6px 0 16px">Habersiz misafir için 15 dakika ⚡</h2>
+    ${HABERSIZ.map((m, i) => `<label class="gorev habersiz"><input type="checkbox" aria-label="Yapıldı"><span class="gorev-ad">${i + 1}. ${m}</span></label>`).join('')}
+  </section>`;
+}
+const habersizDugmesi = `<a class="btn beyaz tam" href="#habersiz" style="margin-top:12px">⚡ Habersiz misafir mi geldi?</a>`;
+
 function sEtkinlikler() {
   const simdi = Date.now(), gun = 864e5;
   const kart = x => {
@@ -583,6 +741,7 @@ function sEtkinlikler() {
     <h2 style="margin-bottom:16px">Etkinliklerim 🎉</h2>
     ${gelecek.map(kart).join('') || '<div class="kart bos"><b>📭</b>Yaklaşan etkinlik yok.</div>'}
     <button class="btn pembe tam" style="margin:6px 0 8px" data-eylem="yeni-etkinlik">＋ Yeni davet oluştur</button>
+    ${habersizDugmesi}
     ${gecmis.length ? `<h3 style="margin:24px 4px 12px">Geçmiş</h3>${gecmis.map(kart).join('')}` : ''}
     ${gelenDavetlerHtml()}
   </section>`;
@@ -597,34 +756,56 @@ function sayacHtml() {
 }
 
 function sListe() {
-  const liste = durum.gorevler.filter(g => g.asama === sekme).sort((a, b) => a.dk - b.dk);
+  const liste = durum.gorevler.filter(g => g.asama === sekme);
   const simdi = Date.now();
+  const sira = new Map(BOLUMLER.map((b, i) => [b.id, i]));
+  const grupAnahtari = g => g.bolum && bolum(g.bolum) ? g.bolum : g.konsept ? 'konsept' : g.ozel ? 'ozel' : 'diger';
+  const grupBilgi = { konsept: { emo: '✨', ad: 'Konsepte özel' }, ozel: { emo: '📝', ad: 'Eklediklerin' }, diger: { emo: '📋', ad: 'Diğer görevler' } };
   const gruplar = {};
-  liste.forEach(g => {
-    const anahtar = sekme === 'once' ? new Date(zamani(g)).toDateString() : (g.dk < 60 ? 'İlk saat' : g.dk < 120 ? 'Sohbet koyulaşırken' : 'Gecenin ilerisi');
-    (gruplar[anahtar] ||= []).push(g);
-  });
-  const grupAdi = a => sekme === 'gelince' ? a : kisaTarih(new Date(a).getTime()).replace(/ \d\d:\d\d$/, '');
+  liste.forEach(g => (gruplar[grupAnahtari(g)] ||= []).push(g));
+  const sirali = Object.entries(gruplar).sort(([a], [b]) => (sira.get(a) ?? 50 + ['konsept', 'diger', 'ozel'].indexOf(a)) - (sira.get(b) ?? 50 + ['konsept', 'diger', 'ozel'].indexOf(b)));
   const biten = liste.filter(g => g.bitti).length;
-
-  return `<section class="gir">
-    ${ust(`<span class="etiket">${biten}/${liste.length}</span>`)}
-    <h2 style="margin-bottom:16px">Yapılacaklar</h2>
-    <div class="sekmeler">
-      <button class="${sekme === 'once' ? 'aktif' : ''}" data-eylem="sekme" data-s="once">⏳ Gelmeden önce</button>
-      <button class="${sekme === 'gelince' ? 'aktif' : ''}" data-eylem="sekme" data-s="gelince">🚪 Geldiklerinde</button>
-    </div>
-    ${sekme === 'gelince' && !durum.etkinlik.gelis ? `<p class="soluk" style="font-size:14px;margin:-4px 4px 8px">Saatler planlanan gelişe göre. Misafirler gelince ana sayfadaki <b>“Misafirler geldi!”</b> düğmesine bas, saatler gerçek gelişe göre kaysın.</p>` : ''}
-    ${liste.length ? Object.entries(gruplar).map(([a, gs]) => `<p class="grup-baslik">${grupAdi(a)}</p>` + gs.map(g => {
-      const z = zamani(g), k = konsept(g.konsept);
-      const cls = g.bitti ? 'bitti' : (z <= simdi && simdi - z < 30 * DK) ? 'simdi' : z < simdi ? 'gecikti' : '';
-      return `<div class="gorev ${cls}">
+  const satir = g => {
+    const z = zamani(g), k = konsept(g.konsept);
+    const cls = g.bitti ? 'bitti' : (z <= simdi && simdi - z < 30 * DK) ? 'simdi' : z < simdi ? 'gecikti' : '';
+    return `<div class="gorev ${cls}">
         <button class="kutu" data-eylem="tamamla" data-id="${g.id}" aria-label="${g.bitti ? 'Geri al' : 'Tamamlandı işaretle'}">${g.bitti ? '✓' : ''}</button>
         <div class="gorev-govde"><div class="gorev-ad">${kac(g.ad)}${k ? `<span class="cip" style="--k:${k.renk}">${k.emo} ${k.ad}</span>` : ''}</div>
           <div class="gorev-zaman">${goreli(g)} · ${tarihYaz(z, false)}${!g.bitti ? ` · <em>${kalanYaz(z)}</em>` : ''}</div></div>
         <button class="sil" data-eylem="sil" data-id="${g.id}" aria-label="Sil">✕</button>
       </div>`;
-    }).join('')).join('') : '<div class="bos"><b>🫧</b>Bu listede görev yok.</div>'}
+  };
+  const grupHtml = ([anahtar, gs]) => {
+    const b = bolum(anahtar) || grupBilgi[anahtar];
+    gs.sort((x, y) => x.dk - y.dk || (x.anahtar || '').localeCompare(y.anahtar || '', undefined, { numeric: true }));
+    const tamam = gs.filter(g => g.bitti).length;
+    let govde = '', sonAlt = null;
+    gs.forEach(g => { if (g.alt && g.alt !== sonAlt) govde += `<p class="alt-baslik">${kac(g.alt)}</p>`; sonAlt = g.alt || null; govde += satir(g); });
+    return `<details class="bolum" ${tamam < gs.length ? 'open' : ''}>
+      <summary><span>${b.emo} ${b.ad}${b.not ? `<small>${b.not}</small>` : ''}</span><em>${tamam}/${gs.length}</em></summary>
+      ${govde}
+    </details>`;
+  };
+  const yeniListeKarti = eskiListeMi(durum) ? `<div class="kart renkli" style="margin-bottom:18px">
+      <h3>📋 Yeni, ayrıntılı hazırlık listesi</h3>
+      <p style="margin:6px 0 12px">Plan, alışveriş, ev, yemek, son 2 saat, uğurlama ve gece kalan misafir için hazır maddeler. Misafirlik türünü seç, listene eklensin. İşaretlediğin görevler ve konsept görevlerin kalır.</p>
+      <form id="form-yeni-liste">
+        <select name="tur" aria-label="Misafirlik türü" style="width:100%;margin-bottom:10px">${TURLER.map(t => `<option value="${t.id}" ${(durum.etkinlik.tur || 'aksam') === t.id ? 'selected' : ''}>${t.emo} ${t.ad}</option>`).join('')}</select>
+        <label class="tur-sec gece" style="margin-bottom:12px"><input type="checkbox" name="gece" value="1"><span><b>🛏️ Gece kalan misafir var</b></span></label>
+        <button class="btn tam">Listeme ekle</button>
+      </form>
+    </div>` : '';
+
+  return `<section class="gir">
+    ${ust(`<span class="etiket">${biten}/${liste.length}</span>`)}
+    <h2 style="margin-bottom:16px">Yapılacaklar</h2>
+    ${yeniListeKarti}
+    <div class="sekmeler">
+      <button class="${sekme === 'once' ? 'aktif' : ''}" data-eylem="sekme" data-s="once">⏳ Gelmeden önce</button>
+      <button class="${sekme === 'gelince' ? 'aktif' : ''}" data-eylem="sekme" data-s="gelince">🚪 Geldiklerinde</button>
+    </div>
+    ${sekme === 'gelince' && !durum.etkinlik.gelis ? `<p class="soluk" style="font-size:14px;margin:-4px 4px 8px">Saatler planlanan gelişe göre. Misafirler gelince ana sayfadaki <b>“Misafirler geldi!”</b> düğmesine bas, saatler gerçek gelişe göre kaysın.</p>` : ''}
+    ${liste.length ? sirali.map(grupHtml).join('') : '<div class="bos"><b>🫧</b>Bu listede görev yok.</div>'}
     <div class="kart" style="margin-top:20px">
       <h3 style="margin-bottom:10px">＋ Görev ekle</h3>
       <form id="form-gorev" class="ekle">
@@ -637,6 +818,7 @@ function sListe() {
         <button class="btn pembe" style="grid-column:1/-1">Ekle</button>
       </form>
     </div>
+    <details class="kart notlar" style="margin-top:16px"><summary><b>💡 İlk kez ağırlayana notlar</b></summary><ul>${ILK_KEZ_NOTLAR.map(n => `<li>${n}</li>`).join('')}</ul></details>
   </section>`;
 }
 
@@ -816,10 +998,10 @@ function ciz() {
     s = sayfa();
   }
   vurguRengi();
-  const sayfalar = { giris: sGiris, yeni: sYeni, ana: sAna, liste: sListe, konsept: sKonsept, ayar: sAyar, etkinlikler: sEtkinlikler, davet: () => sDavet(), onizle: () => sDavet(true) };
+  const sayfalar = { giris: sGiris, yeni: sYeni, ana: sAna, liste: sListe, konsept: sKonsept, ayar: sAyar, etkinlikler: sEtkinlikler, habersiz: sHabersiz, davet: () => sDavet(), onizle: () => sDavet(true) };
   if (s !== ciz.son) { window.scrollTo(0, 0); ciz.son = s; }
   $('#app').innerHTML = sayfalar[s]();
-  const misafirModu = ['giris', 'yeni', 'davet', 'onizle'].includes(s);
+  const misafirModu = ['giris', 'yeni', 'davet', 'onizle', 'habersiz'].includes(s);
   $('#nav').hidden = misafirModu;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('aktif', b.dataset.go === s));
   if (s === 'davet' || s === 'onizle') document.documentElement.style.setProperty('--vurgu', '#C6F432');
@@ -936,12 +1118,24 @@ function yedekCevap(b, i, ad, k, mesaj, cevap) {
 }
 
 document.addEventListener('submit', e => {
+  if (e.target.id !== 'form-yeni-liste') return;
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(e.target));
+  Object.assign(durum.etkinlik, { tur: v.tur || 'aksam', gece: !!v.gece });
+  durum.gorevler = durum.gorevler.filter(g => g.bitti || g.konsept || !ESKI_TEMEL.includes(g.ad));
+  durum.gorevler.forEach(g => { if (!g.konsept && !ESKI_TEMEL.includes(g.ad)) g.ozel = true; });
+  listeyiEsitle(durum);
+  const simdi = Date.now(); durum.gorevler.forEach(g => { if (g.anahtar) g.bildirildi = zamani(g) <= simdi; });
+  kaydet(); ciz(); toast('Yeni hazırlık listen eklendi 📋');
+});
+
+document.addEventListener('submit', e => {
   if (e.target.id !== 'form-gorev') return;
   e.preventDefault();
   const v = Object.fromEntries(new FormData(e.target));
   if (!v.ad.trim()) return toast('Görevin adını yaz ✍️');
   const dk = Math.round((+v.sure || 0) * +v.birim) * (sekme === 'once' ? -1 : 1);
-  const g = gorevYap(v.ad.trim(), dk, sekme);
+  const g = gorevYap(v.ad.trim(), dk, sekme); g.ozel = true;
   g.bildirildi = zamani(g) <= Date.now();
   durum.gorevler.push(g); kaydet(); ciz(); toast('Görev eklendi ✨');
 });

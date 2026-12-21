@@ -228,3 +228,30 @@ a.etiket { text-decoration: none; }
 .kart.tasin { background: var(--limon); margin-bottom: 16px; }
 .kart.tasin h3 { margin-bottom: 6px; }
 .kart.tasin .btn { margin-top: 12px; text-align: center; text-decoration: none; display: block; }
+
+/* Misafirlik türü seçimi */
+.turler { display: grid; gap: 8px; }
+.tur-sec { display: flex; gap: 10px; align-items: flex-start; background: var(--beyaz); border: 2px solid rgba(27,16,51,.15); border-radius: 14px; padding: 10px 12px; cursor: pointer; font-weight: 400; }
+.tur-sec input { margin-top: 4px; accent-color: var(--pembe); width: 18px; height: 18px; flex: none; }
+.tur-sec span { display: flex; flex-direction: column; gap: 2px; }
+.tur-sec small { font-size: 13px; opacity: .7; line-height: 1.35; }
+.tur-sec:has(input:checked) { border-color: var(--murekkep); background: var(--lila); }
+.tur-sec.gece { margin-top: 8px; }
+
+/* Bölümlere ayrılmış liste */
+details.bolum { margin-bottom: 8px; }
+details.bolum > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-family: var(--baslik); font-weight: 700; font-size: 17px; padding: 12px 4px; }
+details.bolum > summary::-webkit-details-marker { display: none; }
+details.bolum > summary span { display: flex; flex-direction: column; }
+details.bolum > summary small { font-family: var(--govde, inherit); font-weight: 400; font-size: 12px; opacity: .6; }
+details.bolum > summary em { font-style: normal; font-size: 13px; background: var(--murekkep); color: var(--beyaz); border-radius: 999px; padding: 3px 10px; flex: none; }
+details.bolum:not([open]) > summary em::after { content: ' ▾'; }
+.alt-baslik { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .6; margin: 12px 6px 8px; }
+details.notlar summary { cursor: pointer; }
+details.notlar ul { margin: 10px 0 0 18px; line-height: 1.6; }
+label.gorev.habersiz { cursor: pointer; }
+label.gorev.habersiz input { width: 22px; height: 22px; accent-color: var(--pembe); flex: none; }
+label.gorev.habersiz:has(input:checked) { opacity: .55; text-decoration: line-through; }
+.alan .tur-sec { white-space: normal; font-size: 15px; min-width: 0; }
+.alan .tur-sec input { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+.tur-sec span { flex: 1; min-width: 0; }
