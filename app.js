@@ -184,7 +184,7 @@ const ESKI_TEMEL = ["Menüyü belirle", "Alışveriş listesini çıkar", "Alı�
 
 
 /* ---------- Durum ---------- */
-const SURUM = 12;
+const SURUM = 13;
 /* Birden fazla etkinlik tutulur; `durum` o an açık olan etkinliği gösterir */
 const ESKI_ANAHTAR = 'misafir-var-v1';
 const ANAHTAR = 'misafir-var-v2';
@@ -442,9 +442,22 @@ window.addEventListener('appinstalled', () => { yuklemeIstegi = null; toast('Mis
 const iphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const safariDegil = () => /CriOS|FxiOS|EdgiOS|Instagram|FBAN|FBAV|Line\//.test(navigator.userAgent);
 
-function yuklemeKarti() {
+function yuklemeKarti(davetsiz = false) {
   const link = kac(location.href);
   let govde;
+  if (davetsiz) {
+    if (iphone()) govde = `<p class="kart-yazi">Hazırlık listen ve hatırlatmaların ana ekranında dursun:</p>
+      <ol class="adimlar">
+        <li>Alttaki <b>Paylaş</b> simgesine <span class="simge">⬆️</span> bas, <b>“Ana Ekrana Ekle”</b>yi seç</li>
+        <li>Ana ekrandaki <b>Misafir Var!</b>'ı aç</li>
+      </ol>
+      ${safariDegil() ? '<p class="kart-yazi">⚠️ Bu adımlar için sayfayı <b>Safari</b>\'de açman gerekiyor.</p>' : ''}`;
+    else if (yuklemeIstegi) govde = `<p class="kart-yazi">Hazırlık listen ve hatırlatmaların ana ekranında dursun.</p>
+      <button class="btn pembe tam" data-eylem="yukle-android">📲 Uygulamayı yükle</button>`;
+    else govde = `<p class="kart-yazi">Tarayıcının menüsünden <b>⋮ → “Uygulamayı yükle”</b> (ya da “Ana ekrana ekle”) seç.</p>`;
+    return `<div class="kart lila yukle"><h3>📲 Misafir Var!'ı telefonuna ekle</h3>${govde}
+    <p class="kart-yazi" style="margin:12px 0 0;font-size:13px">Ücretsiz, kayıt istemez.</p></div>`;
+  }
   if (iphone()) {
     govde = `<p class="kart-yazi">Davetin ve hatırlatmaların ana ekranında dursun. 3 adım:</p>
       <ol class="adimlar">
@@ -621,6 +634,8 @@ function sGiris() {
     </div>
     <a class="btn pembe tam" href="#yeni">Yeni davet oluştur ✨</a>
     ${habersizDugmesi}
+    ${uygulamaPaylasDugmesi}
+    ${!uygulamada() ? `<div style="height:16px"></div>${yuklemeKarti(true)}` : ''}
     ${gelenDavetlerHtml()}
     <div style="height:18px"></div>
     ${yapistirKarti('📩 Sana bir davet mi geldi?', 'WhatsApp’ta gelen davet linkini kopyala, sonra aşağıdaki düğmeye bas. Davet bir kez açılınca burada listede kalır.')}
@@ -718,6 +733,7 @@ function sHabersiz() {
     ${HABERSIZ.map((m, i) => `<label class="gorev habersiz"><input type="checkbox" aria-label="Yapıldı"><span class="gorev-ad">${i + 1}. ${m}</span></label>`).join('')}
   </section>`;
 }
+const uygulamaPaylasDugmesi = `<button class="btn limon tam" style="margin-top:12px" data-eylem="uygulama-paylas">📲 Uygulamayı arkadaşına gönder</button>`;
 const habersizDugmesi = `<a class="btn beyaz tam" href="#habersiz" style="margin-top:12px">⚡ Habersiz misafir mi geldi?</a>`;
 
 function sEtkinlikler() {
@@ -742,6 +758,7 @@ function sEtkinlikler() {
     ${gelecek.map(kart).join('') || '<div class="kart bos"><b>📭</b>Yaklaşan etkinlik yok.</div>'}
     <button class="btn pembe tam" style="margin:6px 0 8px" data-eylem="yeni-etkinlik">＋ Yeni davet oluştur</button>
     ${habersizDugmesi}
+    ${uygulamaPaylasDugmesi}
     ${gecmis.length ? `<h3 style="margin:24px 4px 12px">Geçmiş</h3>${gecmis.map(kart).join('')}` : ''}
     ${gelenDavetlerHtml()}
   </section>`;
@@ -863,6 +880,11 @@ function sAyar() {
   return `<section class="gir">
     ${ust()}
     <h2 style="margin-bottom:16px">Ayarlar</h2>
+    <div class="kart">
+      <h3 style="margin-bottom:6px">📲 Uygulamayı paylaş</h3>
+      <p class="soluk" style="font-size:14px;line-height:1.5;margin-bottom:12px">Misafir Var!'ı arkadaşlarına gönder; linki açınca telefonlarına ekleyebilirler.</p>
+      <button class="btn limon kucuk" data-eylem="uygulama-paylas">Arkadaşına gönder</button>
+    </div>
     <div class="kart">
       <div class="kart-ust"><h3>🔔 Hatırlatmalar</h3><span class="etiket acik">${izinYazi}</span></div>
       <p class="soluk" style="font-size:14px;line-height:1.5;margin-bottom:12px">Uygulama açıkken (arka planda da olsa) her görevin saati gelince bildirim gelir. Telefon kilitliyken de garanti hatırlatma için görevleri takvimine ekle.</p>
@@ -1051,6 +1073,7 @@ document.addEventListener('click', e => {
     case 'link-ac': linkAc($('#yapistir').value); break;
     case 'pano': panodanAc(); break;
     case 'tasi-kopyala': navigator.clipboard.writeText(tasimaLinki()).then(() => toast('Kopyalandı ✅ Şimdi Safari’de misafirvar.com’u aç'), () => toast('Kopyalanamadı, tekrar dene')); break;
+    case 'uygulama-paylas': paylas('Misafir Var!', 'Misafir ağırlarken hazırlık listesi, hatırlatmalar ve konsept oylaması tek uygulamada. Ücretsiz, kayıt istemiyor:', YENI_ADRES); break;
     case 'yukle-android':
       if (yuklemeIstegi) { yuklemeIstegi.prompt(); yuklemeIstegi.userChoice.finally(() => { yuklemeIstegi = null; ciz(); }); }
       break;
